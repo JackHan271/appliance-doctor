@@ -1,0 +1,18 @@
+{
+  "fixture_version": 1,
+  "kind": "llm",
+  "label": "memory",
+  "created_at": "2026-12-16",
+  "source": "handcrafted-offline-p0-b06: contract-derived fixture (not a live model recording); scenario=海尔冰箱 E1 red 单轮完整诊断",
+  "request": {
+    "task": "summarize",
+    "model": "deepseek-chat",
+    "temperature": 0.0,
+    "system_sha256": "439a440f6d06d449436a16b1b3b717f36667ffec116c72429632b844d53d77aa",
+    "prompt_sha256": "60818a946839137ea40efe91fcf1f25e024fba5b00a4e30763bc67a99d5869f0",
+    "prompt_preview": "用户症状：冷藏室不制冷，屏幕显示 E1\n最终诊断：冷藏室传感器故障（E1），可能涉及传感器或线路，建议联系官方售后检修。"
+  },
+  "response": "{\"items\": [{\"key\": \"品牌\", \"value\": \"海尔冰箱\", \"category\": \"fact\"}, {\"key\": \"结论\", \"value\": \"冷藏室传感器故障（E1），待联系官方售后检修。\", \"category\": \"conclusion\"}]}",
+  "prompt_tokens": 15,
+  "completion_tokens": 35
+}

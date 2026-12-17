@@ -1,0 +1,18 @@
+{
+  "fixture_version": 1,
+  "kind": "rerank",
+  "created_at": "2026-12-16",
+  "source": "handcrafted-offline-p0-b06: expected order for the two fixture docs (not a live Cross-Encoder recording)",
+  "request": {
+    "model": "BAAI/bge-reranker-base",
+    "query": "冷藏室不制冷 E1",
+    "docs": [
+      "故障码 E1：冷藏室传感器故障（安全等级 red）",
+      "冰箱使用说明书：温度设置与门封保养"
+    ]
+  },
+  "response": [
+    0,
+    1
+  ]
+}

@@ -1,0 +1,327 @@
+{
+  "name": "家电医生 · 长期记忆离线评测",
+  "version": "2026-12-16.v1",
+  "description": "使用临时 SQLite 实际执行 repositories/services/memory 逻辑，不依赖外部服务或 LLM。",
+  "cases": [
+    {
+      "id": "mem_pref_write_and_recall",
+      "category": "recall",
+      "kind": "write_recall",
+      "description": "偏好写入后同用户可召回",
+      "user": "mem_u_recall_pref",
+      "items": [
+        {
+          "key": "偏好",
+          "value": "希望步骤尽量简单",
+          "category": "preference"
+        }
+      ],
+      "expect": {
+        "偏好": "希望步骤尽量简单"
+      }
+    },
+    {
+      "id": "mem_fact_write_and_recall",
+      "category": "recall",
+      "kind": "write_recall",
+      "description": "家电事实写入后同用户可召回",
+      "user": "mem_u_recall_fact",
+      "items": [
+        {
+          "key": "品牌",
+          "value": "海尔冰箱",
+          "category": "fact"
+        },
+        {
+          "key": "型号",
+          "value": "BCD-470WDPG",
+          "category": "fact"
+        }
+      ],
+      "expect": {
+        "品牌": "海尔冰箱",
+        "型号": "BCD-470WDPG"
+      }
+    },
+    {
+      "id": "mem_update_conflict_resolution",
+      "category": "update",
+      "kind": "update_conflict",
+      "description": "同 key 再次写入覆盖旧值并刷新更新时间",
+      "user": "mem_u_update",
+      "steps": [
+        [
+          {
+            "key": "品牌",
+            "value": "海尔冰箱",
+            "category": "fact"
+          }
+        ],
+        [
+          {
+            "key": "品牌",
+            "value": "美的冰箱",
+            "category": "fact"
+          },
+          {
+            "key": "偏好",
+            "value": "不想自己拆机",
+            "category": "preference"
+          }
+        ]
+      ],
+      "expect": {
+        "品牌": "美的冰箱",
+        "偏好": "不想自己拆机"
+      },
+      "expect_total": 2
+    },
+    {
+      "id": "mem_batch_dedupe_last_wins",
+      "category": "update",
+      "kind": "batch_dedupe",
+      "description": "同批重复 key 去重，后者覆盖前者",
+      "user": "mem_u_dedupe",
+      "items": [
+        {
+          "key": "品牌",
+          "value": "海尔",
+          "category": "fact"
+        },
+        {
+          "key": " 品牌 ",
+          "value": "西门子",
+          "category": "fact"
+        },
+        {
+          "key": "品牌",
+          "value": "美的",
+          "category": "fact"
+        }
+      ],
+      "expect": {
+        "品牌": "美的"
+      },
+      "expect_total": 1
+    },
+    {
+      "id": "mem_cross_user_isolation",
+      "category": "isolation",
+      "kind": "cross_user",
+      "description": "不同用户记忆互不可见（无串扰）",
+      "user_a": "mem_u_iso_a",
+      "user_b": "mem_u_iso_b",
+      "items_a": [
+        {
+          "key": "品牌",
+          "value": "海尔冰箱",
+          "category": "fact"
+        }
+      ],
+      "items_b": [
+        {
+          "key": "品牌",
+          "value": "美的冰箱",
+          "category": "fact"
+        }
+      ],
+      "expect_a": {
+        "品牌": "海尔冰箱"
+      },
+      "expect_b": {
+        "品牌": "美的冰箱"
+      }
+    },
+    {
+      "id": "mem_cross_user_delete_denied",
+      "category": "isolation",
+      "kind": "cross_user_delete",
+      "description": "用户不能通过 key 删除其他用户的记忆",
+      "user_a": "mem_u_iso_del_a",
+      "user_b": "mem_u_iso_del_b",
+      "value_a": "海尔冰箱",
+      "value_b": "美的冰箱",
+      "key_a": "专属A",
+      "key_b": "专属B"
+    },
+    {
+      "id": "mem_ttl_filter_and_cleanup",
+      "category": "cleanup",
+      "kind": "ttl_cleanup",
+      "description": "过期记忆不参与召回，并由 cleanup 清理；未过期项保留",
+      "user": "mem_u_ttl",
+      "ttl_days": 30,
+      "stale_age_days": 45,
+      "fresh": {
+        "key": "偏好",
+        "value": "步骤简单",
+        "category": "preference"
+      },
+      "stale": {
+        "key": "品牌",
+        "value": "过期品牌",
+        "category": "fact"
+      }
+    },
+    {
+      "id": "mem_max_per_user_eviction",
+      "category": "lifecycle",
+      "kind": "eviction",
+      "description": "超过单用户上限时淘汰最久未更新项",
+      "user": "mem_u_evict",
+      "max_per_user": 2,
+      "items": [
+        {
+          "key": "记忆一",
+          "value": "最早",
+          "category": "fact"
+        },
+        {
+          "key": "记忆二",
+          "value": "第二",
+          "category": "fact"
+        },
+        {
+          "key": "记忆三",
+          "value": "第三",
+          "category": "fact"
+        },
+        {
+          "key": "记忆四",
+          "value": "最新",
+          "category": "fact"
+        }
+      ],
+      "expect_keys": [
+        "记忆三",
+        "记忆四"
+      ]
+    },
+    {
+      "id": "mem_invalid_items_filtered",
+      "category": "validation",
+      "kind": "invalid_filter",
+      "description": "空 key/value、超长字段与非对象项被过滤",
+      "user": "mem_u_invalid",
+      "items": [
+        {
+          "key": "有效",
+          "value": "保留",
+          "category": "fact"
+        },
+        {
+          "key": "",
+          "value": "缺少key",
+          "category": "fact"
+        },
+        {
+          "key": "空值",
+          "value": "",
+          "category": "fact"
+        },
+        {
+          "key": "超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超超",
+          "value": "v",
+          "category": "fact"
+        },
+        "not-an-object"
+      ],
+      "expect": {
+        "有效": "保留"
+      },
+      "expect_invalid_count": 4
+    },
+    {
+      "id": "mem_pii_not_persisted",
+      "category": "privacy",
+      "kind": "pii_reject",
+      "description": "含手机号/邮箱/身份证的抽取项整条拒收，原始 PII 不落库",
+      "user": "mem_u_pii",
+      "items": [
+        {
+          "key": "联系方式",
+          "value": "13000000000",
+          "category": "fact"
+        },
+        {
+          "key": "邮箱",
+          "value": "user@example.invalid",
+          "category": "fact"
+        },
+        {
+          "key": "证件",
+          "value": "11010519491231000X",
+          "category": "fact"
+        }
+      ]
+    },
+    {
+      "id": "mem_single_delete_and_clear_isolated",
+      "category": "deletion",
+      "kind": "delete_and_clear",
+      "description": "单条删除/清空仅影响当前用户，删除他人 key 被拒",
+      "user_a": "mem_u_del_a",
+      "user_b": "mem_u_del_b",
+      "items_a": [
+        {
+          "key": "品牌",
+          "value": "海尔冰箱",
+          "category": "fact"
+        },
+        {
+          "key": "偏好",
+          "value": "步骤简单",
+          "category": "preference"
+        }
+      ],
+      "items_b": [
+        {
+          "key": "品牌",
+          "value": "美的冰箱",
+          "category": "fact"
+        }
+      ]
+    },
+    {
+      "id": "mem_extraction_cap",
+      "category": "lifecycle",
+      "kind": "extraction_cap",
+      "description": "单次写入超过上限时只保留前 N 条",
+      "user": "mem_u_cap",
+      "max_items_per_extraction": 2,
+      "items": [
+        {
+          "key": "k1",
+          "value": "v1",
+          "category": "fact"
+        },
+        {
+          "key": "k2",
+          "value": "v2",
+          "category": "fact"
+        },
+        {
+          "key": "k3",
+          "value": "v3",
+          "category": "fact"
+        },
+        {
+          "key": "k4",
+          "value": "v4",
+          "category": "fact"
+        }
+      ],
+      "expect_keys": [
+        "k1",
+        "k2"
+      ]
+    },
+    {
+      "id": "mem_empty_noop",
+      "category": "validation",
+      "kind": "empty_noop",
+      "description": "空输入/空用户不写入",
+      "user": "mem_u_empty"
+    }
+  ]
+}

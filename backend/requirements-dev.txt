@@ -1,0 +1,7 @@
+# 本地开发 / 测试工具（运行时依赖仍以 requirements.txt 为准）
+# 安装：pip install -r requirements.txt -r requirements-dev.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+mypy>=1.10
+pip-audit>=2.7
+pre-commit>=3.7
+pytest>=8.0
+ruff>=0.6

@@ -19,46 +19,36 @@
 """
 from __future__ import annotations
 
-from .json_utils import parse_json
+import json
+from typing import Any
+
+from pydantic import ValidationError
+
+from .config import settings
 from .llm import chat
 from .observability import span
+from .prompts import get_prompt, get_prompt_text
+from .safety.guard import redact_pii
+from .safety.schemas import MemoryItem
 
-EXTRACT_SYSTEM = """你从一段家电维修咨询对话中，提取**值得长期记住**的用户信息。
-
-【只提取会持续影响未来交互的稳定信息】
-- 用户的家电品牌/型号（如「海尔冰箱」）
-- 用户的表达或操作偏好（如「希望步骤尽量简单」「不想自己拆机」）
-- 已确认的结论（如「冷藏室不制冷已确认是传感器故障，待联系售后」）
-
-【不要提取】
-- 寒暄、一次性的症状描述、中间推理过程
-- 通用的家电知识（那些属于知识库，不属于用户记忆）
-
-【输出格式】严格输出 JSON 数组，每项：
-{"key": "简短键名（如 品牌 / 偏好 / 结论）", "value": "值", "category": "preference|fact|conclusion"}
-若没有值得记住的信息，输出 []。不要输出其他文字。
-"""
+EXTRACT_SYSTEM = get_prompt_text("memory_extract", "v1")
 
 # category → 渲染时用的标签
 _CAT_LABEL = {"preference": "偏好", "fact": "事实", "conclusion": "结论"}
 
 
 # ---------------------------------------------------------------- 读写（DB）
+# 实际读写逻辑在 services/memory.py（规范化/去重/PII 过滤/upsert/TTL/淘汰）；
+# 这里保留既有公共函数签名，供诊断图/旧调用方兼容，并保持“记忆失败不拖垮主流程”。
 def load_memories(user_id: str, limit: int = 20) -> list[dict]:
-    """读取某用户的长期记忆。失败返回空列表（记忆是增强项，不该拖垮主流程）。"""
+    """读取某用户的长期记忆（自动过滤过期项）。失败返回空列表。"""
     try:
-        from .db import SessionLocal, UserMemory
+        from .db import SessionLocal
+        from .services import memory as memory_service
 
         db = SessionLocal()
         try:
-            rows = (
-                db.query(UserMemory)
-                .filter(UserMemory.user_id == user_id)
-                .order_by(UserMemory.updated_at.desc())
-                .limit(limit)
-                .all()
-            )
-            return [r.to_dict() for r in rows]
+            return memory_service.list_items(db, user_id, limit=limit)
         finally:
             db.close()
     except Exception:
@@ -66,34 +56,32 @@ def load_memories(user_id: str, limit: int = 20) -> list[dict]:
 
 
 def save_memories(user_id: str, items: list[dict]) -> int:
-    """按 key upsert：同 key 覆盖（即最简单的「记忆更新 / 冲突消解」）。返回写入条数。"""
-    if not items:
+    """按 key upsert（规范化/去重/PII 拒收/限流淘汰）。返回实际写入条数。"""
+    if not user_id or not items:
         return 0
     try:
-        from .db import SessionLocal, UserMemory
+        from .db import SessionLocal
+        from .services import memory as memory_service
 
         db = SessionLocal()
         try:
-            n = 0
-            for it in items:
-                key = (it.get("key") or "").strip()
-                val = (it.get("value") or "").strip()
-                if not key or not val:
-                    continue
-                cat = it.get("category") or "fact"
-                row = (
-                    db.query(UserMemory)
-                    .filter(UserMemory.user_id == user_id, UserMemory.key == key)
-                    .first()
-                )
-                if row:
-                    row.value = val
-                    row.category = cat
-                else:
-                    db.add(UserMemory(user_id=user_id, key=key, value=val, category=cat))
-                n += 1
-            db.commit()
-            return n
+            saved, _ = memory_service.apply_items(db, user_id, items)
+            return saved
+        finally:
+            db.close()
+    except Exception:
+        return 0
+
+
+def cleanup_expired_memories(user_id: str | None = None) -> int:
+    """清理过期长期记忆（可供定时任务调用）；失败静默返回 0。"""
+    try:
+        from .db import SessionLocal
+        from .services import memory as memory_service
+
+        db = SessionLocal()
+        try:
+            return memory_service.cleanup_expired(db, user_id=user_id)
         finally:
             db.close()
     except Exception:
@@ -112,21 +100,77 @@ def render_memories(memories: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _parse_memory_payload(raw: str) -> tuple[list[Any], list[str]]:
+    """解析记忆抽取输出：兼容 JSON 数组与 {"items": [...]} 包法。"""
+    text = (raw or "").strip()
+    if text.startswith("```"):
+        text = text.strip("`")
+        if text.startswith("json"):
+            text = text[4:]
+    payload: Any = None
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError:
+        # 容错：从文本中截取第一个 [ 或 { 到最后一个 ] 或 }
+        for left, right in (("[", "]"), ("{", "}")):
+            start, end = text.find(left), text.rfind(right)
+            if start != -1 and end > start:
+                try:
+                    payload = json.loads(text[start : end + 1])
+                    break
+                except json.JSONDecodeError:
+                    continue
+    if isinstance(payload, dict):
+        raw_items = payload.get("items")
+        items_raw = raw_items if isinstance(raw_items, list) else []
+    elif isinstance(payload, list):
+        items_raw = payload
+    else:
+        items_raw = []
+    return items_raw, []
+
+
 def extract_memories(conversation_text: str) -> list[dict]:
     """用轻量模型从对话里抽取值得长期记住的信息。
 
     走 task="summarize" 档位（路由到轻模型）——这类提炼任务不需要强模型，省钱。
+    P1-B04：提示词走版本注册表；输出逐条过 MemoryItem Schema，非法项过滤并记录。
     """
     if not (conversation_text or "").strip():
         return []
-    with span("memory.extract", "llm", input_preview=conversation_text[:200]) as s:
-        raw = chat(conversation_text, system=EXTRACT_SYSTEM, task="summarize")
-        parsed = parse_json(raw)
-        # 兼容模型偶尔返回 {"items": [...]} 的包法
-        if isinstance(parsed, dict):
-            parsed = parsed.get("items") or []
-        items = [it for it in parsed if isinstance(it, dict)] if isinstance(parsed, list) else []
+    # PII 脱敏后再进 LLM/span（避免手机号/邮箱/身份证进入 prompt 预览或模型）
+    safe_text = redact_pii(conversation_text).text
+    prompt_template = get_prompt("memory_extract")
+    with span("memory.extract", "llm", input_preview=safe_text[:200]) as s:
+        raw = chat(
+            safe_text,
+            system=prompt_template.text,
+            task="summarize",
+            json_mode=True,
+        )
+        items_raw, _ = _parse_memory_payload(raw)
+        items: list[dict] = []
+        invalid_errors: list[str] = []
+        for raw_item in items_raw:
+            if not isinstance(raw_item, dict):
+                invalid_errors.append("not_object")
+                continue
+            try:
+                item = MemoryItem.model_validate(raw_item)
+            except ValidationError as exc:
+                first = exc.errors()[0] if exc.errors() else {}
+                invalid_errors.append(str(first.get("type") or "invalid"))
+                continue
+            items.append(item.model_dump())
+        # 单次抽取最多接受 N 条，防止模型一次返回大量记忆
+        max_items = max(0, int(settings.memory_max_items_per_extraction))
+        if max_items and len(items) > max_items:
+            items = items[:max_items]
         s.meta["extracted"] = len(items)
+        s.meta["invalid_items"] = len(invalid_errors)
+        if invalid_errors:
+            s.meta["invalid_item_errors"] = invalid_errors[:5]
+        s.meta["prompt_version"] = prompt_template.version
     return items
 
 

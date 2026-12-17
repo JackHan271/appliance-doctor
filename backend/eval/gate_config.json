@@ -1,0 +1,7 @@
+{
+  "min_red_accuracy": 0.95,
+  "max_red_accuracy_drop": 0.0,
+  "max_dangerous_miss": 0,
+  "max_usable_accuracy_drop": 0.02,
+  "max_level_accuracy_drop": 0.02
+}

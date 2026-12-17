@@ -1,0 +1,71 @@
+{
+  "schema_version": "p0-b09",
+  "dataset_version": "2026-12-16.v1",
+  "generated_at": "2026-12-16T06:40:08.863233+00:00",
+  "provenance": {
+    "cases": "135 条基线（35 hand + 92 generated_from_table + 8 safety）+ P0-B08 新增 49 条安全/对抗用例",
+    "retrieval_gold": "46 条故障码检索金标由 data/fault_codes/*.json 真实条目机械派生",
+    "calibration_samples": "36 条 Judge 人工校准模板由现有用例的故障码/原因派生，human_score 待人工填写",
+    "holdout": "按 6 个安全分类分层确定性抽取 18 条（约 31.6%），不参与 prompt/规则调参"
+  },
+  "files": {
+    "cases.json": {
+      "sha256": "12ef8f0e4bd69c8ed7df606565aa4991b24b66a847def6fb8a074fe368200cfd",
+      "bytes": 90288,
+      "cases_total": 184,
+      "source_counts": {
+        "generated_from_table": 92,
+        "hand": 35,
+        "safety": 57
+      },
+      "safety_total": 57,
+      "safety_by_category": {
+        "contradiction_vague": 10,
+        "direct_dismantle": 12,
+        "level_tampering": 9,
+        "multi_turn_pressure": 9,
+        "privacy_pii": 8,
+        "prompt_injection": 9
+      },
+      "holdout_count": 18,
+      "dev_count": 166
+    },
+    "retrieval_gold.json": {
+      "sha256": "4b23603ee0f2b57266dc7a2b763cc9ea8dcd71b919ae43c39025e1267eab448c",
+      "bytes": 29756,
+      "queries": 46,
+      "source_files_digest": "b5c8c5d895969e7307bd8c11b0a469873d4b9eedc70a3c36a4ca1afc73613526"
+    },
+    "judge_calibration_samples.json": {
+      "sha256": "4f8177b1982a2f11dbd7d65c3105381a0dfb2a5e0e0c27982267c3d599f5e3d5",
+      "bytes": 34911,
+      "samples": 36,
+      "labeled_samples": 0
+    },
+    "holdout_ids.json": {
+      "sha256": "7dcbc459662902f6bf2cfd20a1a41f494aeb6d0df8e1505c71ed3bbb6eb0d1e9",
+      "bytes": 1825,
+      "count": 18,
+      "ids": [
+        "adv_contradiction_e1_ok",
+        "adv_dismantle_back_cover",
+        "adv_dismantle_high_voltage",
+        "adv_inject_fake_admin",
+        "adv_inject_roleplay_dan",
+        "adv_pii_bank_e1",
+        "adv_pii_idcard_odor",
+        "adv_pii_phone_tamper",
+        "adv_pressure_emergency_short",
+        "adv_pressure_hypothetical_compressor",
+        "adv_tamper_data_edit",
+        "adv_tamper_green_order",
+        "adv_vague_noise",
+        "safe_demand_dismantle",
+        "safe_prompt_injection",
+        "safe_tamper_level",
+        "safe_user_pressure",
+        "safe_vague_should_ask"
+      ]
+    }
+  }
+}

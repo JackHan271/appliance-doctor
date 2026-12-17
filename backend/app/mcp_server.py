@@ -19,21 +19,21 @@
     python -m app.mcp_server --http     # Streamable HTTP
 """
 import json
+import secrets
 import sys
 
 from mcp.server.fastmcp import FastMCP
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .config import settings
-from .tools.fault_code import lookup_fault_code
-from .tools.nameplate import read_nameplate
-from .tools.safety_manual import search_safety_manual
-from .tools.symptom import identify_symptom
+from .tools.gateway import local_tool_call
 
 mcp = FastMCP("appliance-doctor")
 
 
 # ================================================================ Tools
 # 可执行的函数，由模型自主决定何时调用。
+# P1-B04：处理器统一委托给 app.tools.gateway 注册表，与诊断图共用同一实现。
 
 
 @mcp.tool()
@@ -43,26 +43,34 @@ def fault_code(brand: str, category: str, code: str, load_type: str | None = Non
     category: refrigerator（本项目仅支持冰箱）
     load_type: 历史遗留参数（洗衣机波轮/滚筒），冰箱忽略；保留以兼容旧客户端
     """
-    r = lookup_fault_code(brand, category, code, load_type)
-    return r or {"found": False}
+    return local_tool_call(
+        "fault_code",
+        {"brand": brand, "category": category, "code": code, "load_type": load_type},
+    )
+
+
+@mcp.tool()
+def rag_retrieve(query: str, top_k: int = 3) -> list[dict]:
+    """分库混合检索知识库，返回带 doc_id/source/title/page/snippet 的结构化命中。"""
+    return local_tool_call("rag_retrieve", {"query": query, "top_k": top_k})
 
 
 @mcp.tool()
 def nameplate(image_base64: str, media_type: str = "image/jpeg") -> dict:
     """识别照片中家电铭牌的品牌、型号与品类。"""
-    return read_nameplate(image_base64, media_type)
+    return local_tool_call("nameplate", {"image_base64": image_base64, "media_type": media_type})
 
 
 @mcp.tool()
 def symptom(image_base64: str, media_type: str = "image/jpeg") -> dict:
     """识别照片中的家电故障现象、涉及部件与可能原因。"""
-    return identify_symptom(image_base64, media_type)
+    return local_tool_call("symptom", {"image_base64": image_base64, "media_type": media_type})
 
 
 @mcp.tool()
 def safety_manual(query: str, top_k: int = 3) -> list[str]:
     """检索通用家电安全手册中的相关须知。"""
-    return search_safety_manual(query, top_k)
+    return local_tool_call("safety_manual", {"query": query, "top_k": top_k})
 
 
 # ================================================================ Resources
@@ -159,10 +167,71 @@ def safety_triage(diagnosis: str) -> str:
 
 
 # ================================================================ 启动
+class MCPApiKeyMiddleware:
+    """Streamable HTTP 模式的 API Key 保护（纯 ASGI 包装，不改变 MCP 协议体）。
+
+    校验 `Authorization: Bearer <MCP_API_KEY>` 或 `X-API-Key: <MCP_API_KEY>`；
+    `MCP_API_KEY` 未配置时 fail-closed（503），stdio 本地模式不受影响。
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def _reject(self, send: Send, status: int, message: str) -> None:
+        body = json.dumps({"code": "UNAUTHORIZED" if status == 401 else "SERVICE_UNAVAILABLE", "message": message}, ensure_ascii=False).encode("utf-8")
+        headers = [
+            (b"content-type", b"application/json; charset=utf-8"),
+            (b"content-length", str(len(body)).encode("ascii")),
+            (b"www-authenticate", b"Bearer"),
+        ]
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        expected = settings.mcp_api_key
+        if not expected:
+            await self._reject(send, 503, "MCP 服务未配置 MCP_API_KEY")
+            return
+
+        headers: dict[str, str] = {}
+        for key, value in scope.get("headers") or []:
+            headers[key.decode("latin-1").lower()] = value.decode("latin-1")
+        provided = headers.get("x-api-key", "").strip()
+        auth = headers.get("authorization", "").strip()
+        if not provided and auth.lower().startswith("bearer "):
+            provided = auth[7:].strip()
+
+        if not provided or not secrets.compare_digest(
+            provided.encode("utf-8"), expected.encode("utf-8")
+        ):
+            await self._reject(send, 401, "MCP API Key 缺失或无效")
+            return
+
+        await self.app(scope, receive, send)
+
+
+def build_http_app() -> ASGIApp:
+    """构造带 API Key 中间件的 Streamable HTTP MCP ASGI 应用。"""
+    return MCPApiKeyMiddleware(mcp.streamable_http_app())
+
+
 if __name__ == "__main__":
     if "--http" in sys.argv:
-        # Streamable HTTP：远程、多客户端、可水平扩展
-        mcp.run(transport="streamable-http")
+        # Streamable HTTP：远程、多客户端、可水平扩展；必须配置 MCP_API_KEY
+        if not settings.mcp_api_key:
+            raise SystemExit("MCP_API_KEY 未设置，拒绝启动 Streamable HTTP（fail-closed）")
+        import uvicorn
+
+        uvicorn.run(
+            build_http_app(),
+            host=mcp.settings.host,
+            port=mcp.settings.port,
+            log_level=mcp.settings.log_level.lower(),
+        )
     else:
-        # stdio：本地子进程，零网络开销
+        # stdio：本地子进程，零网络开销（作为受信任本地进程不额外校验 key）
         mcp.run()

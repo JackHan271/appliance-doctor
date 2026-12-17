@@ -19,6 +19,7 @@ Cross-Encoder 把 (query, doc) **拼在一起**送进模型，能建模两者的
 """
 from __future__ import annotations
 
+from . import offline
 from .config import settings
 
 _reranker = None
@@ -41,6 +42,9 @@ def warmup() -> bool:
     启动时后台预热一次，把这个成本从请求路径上挪走。
     """
     try:
+        mode = offline.rerank_mode()
+        if mode in ("mock", "replay"):
+            return True  # 离线模式不加载/不下载 Cross-Encoder 模型
         _get_reranker()
         return True
     except Exception:
@@ -48,11 +52,18 @@ def warmup() -> bool:
 
 
 def rerank(query: str, docs: list[str], top_k: int = 3) -> list[str]:
-    """对候选文档精排，返回 top_k。任何异常都回退到原顺序，绝不让重排成为故障点。"""
+    """对候选文档精排，返回 top_k。live 异常回退原顺序；replay 缺 fixture 明确报错。"""
     if not docs:
         return []
     if not settings.rerank_enabled or len(docs) == 1:
         return docs[:top_k]
+    mode = offline.rerank_mode()
+    if mode == "mock":
+        return offline.mock_rerank(query, docs, top_k)
+    if mode == "replay":
+        key = offline.rerank_fixture_key(query, docs)
+        order = offline.replay_rerank_order(key, len(docs))
+        return [docs[i] for i in order[:top_k]]
     try:
         model = _get_reranker()
         scores = model.predict([(query, d) for d in docs])

@@ -1,0 +1,794 @@
+{
+  "name": "retrieval_gold_fault_codes_v1",
+  "version": "1.0.0",
+  "created_at": "2026-12-16",
+  "description": "检索层 IR 评估金标集：故障码知识库查询与相关分块。",
+  "provenance_note": "所有相关性标签由 data/fault_codes/*.json 的真实故障码条目机械派生：match_any 为 ingest.build_fault_code_chunks() 生成的故障码分块文本前缀（品牌+品类+空格+故障码+含义），source/source_locator 指向原始 JSON 条目；未使用模型生成标签，也未纳入手册 PDF（版权与未随仓库分发）。",
+  "corpus_scope": [
+    "data/fault_codes/*.json"
+  ],
+  "queries": [
+    {
+      "id": "ir_001_haier_E1_code",
+      "query": "海尔冰箱 显示 E1 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "haier:E1",
+          "relevance": 1,
+          "match_any": [
+            "海尔冰箱 故障码 E1：冷藏室传感器短路或断路"
+          ],
+          "source": "data/fault_codes/haier.json",
+          "source_locator": "categories.refrigerator.codes[0]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_002_haier_E1_meaning",
+      "query": "海尔冰箱 冷藏室传感器短路或断路 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "haier:E1",
+          "relevance": 1,
+          "match_any": [
+            "海尔冰箱 故障码 E1：冷藏室传感器短路或断路"
+          ],
+          "source": "data/fault_codes/haier.json",
+          "source_locator": "categories.refrigerator.codes[0]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_003_haier_E2_code",
+      "query": "海尔冰箱 显示 E2 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "haier:E2",
+          "relevance": 1,
+          "match_any": [
+            "海尔冰箱 故障码 E2：微冻室传感器短路或断路"
+          ],
+          "source": "data/fault_codes/haier.json",
+          "source_locator": "categories.refrigerator.codes[1]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_004_haier_E2_meaning",
+      "query": "海尔冰箱 微冻室传感器短路或断路 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "haier:E2",
+          "relevance": 1,
+          "match_any": [
+            "海尔冰箱 故障码 E2：微冻室传感器短路或断路"
+          ],
+          "source": "data/fault_codes/haier.json",
+          "source_locator": "categories.refrigerator.codes[1]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_005_haier_E3_code",
+      "query": "海尔冰箱 显示 E3 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "haier:E3",
+          "relevance": 1,
+          "match_any": [
+            "海尔冰箱 故障码 E3：冷冻室传感器短路或断路"
+          ],
+          "source": "data/fault_codes/haier.json",
+          "source_locator": "categories.refrigerator.codes[2]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_006_haier_E3_meaning",
+      "query": "海尔冰箱 冷冻室传感器短路或断路 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "haier:E3",
+          "relevance": 1,
+          "match_any": [
+            "海尔冰箱 故障码 E3：冷冻室传感器短路或断路"
+          ],
+          "source": "data/fault_codes/haier.json",
+          "source_locator": "categories.refrigerator.codes[2]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_007_haier_E4_code",
+      "query": "海尔冰箱 显示 E4 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "haier:E4",
+          "relevance": 1,
+          "match_any": [
+            "海尔冰箱 故障码 E4：环温传感器短路或断路"
+          ],
+          "source": "data/fault_codes/haier.json",
+          "source_locator": "categories.refrigerator.codes[3]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_008_haier_E4_meaning",
+      "query": "海尔冰箱 环温传感器短路或断路 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "haier:E4",
+          "relevance": 1,
+          "match_any": [
+            "海尔冰箱 故障码 E4：环温传感器短路或断路"
+          ],
+          "source": "data/fault_codes/haier.json",
+          "source_locator": "categories.refrigerator.codes[3]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_009_haier_E5_code",
+      "query": "海尔冰箱 显示 E5 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "haier:E5",
+          "relevance": 1,
+          "match_any": [
+            "海尔冰箱 故障码 E5：E2PROM 读写故障"
+          ],
+          "source": "data/fault_codes/haier.json",
+          "source_locator": "categories.refrigerator.codes[4]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_010_haier_E5_meaning",
+      "query": "海尔冰箱 E2PROM 读写故障 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "haier:E5",
+          "relevance": 1,
+          "match_any": [
+            "海尔冰箱 故障码 E5：E2PROM 读写故障"
+          ],
+          "source": "data/fault_codes/haier.json",
+          "source_locator": "categories.refrigerator.codes[4]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_011_haier_E6_code",
+      "query": "海尔冰箱 显示 E6 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "haier:E6",
+          "relevance": 1,
+          "match_any": [
+            "海尔冰箱 故障码 E6：超温报警（冷冻温度持续过高）"
+          ],
+          "source": "data/fault_codes/haier.json",
+          "source_locator": "categories.refrigerator.codes[5]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_012_haier_E6_meaning",
+      "query": "海尔冰箱 超温报警（冷冻温度持续过高） 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "haier:E6",
+          "relevance": 1,
+          "match_any": [
+            "海尔冰箱 故障码 E6：超温报警（冷冻温度持续过高）"
+          ],
+          "source": "data/fault_codes/haier.json",
+          "source_locator": "categories.refrigerator.codes[5]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_013_haier_E7_code",
+      "query": "海尔冰箱 显示 E7 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "haier:E7",
+          "relevance": 1,
+          "match_any": [
+            "海尔冰箱 故障码 E7：通讯不合格"
+          ],
+          "source": "data/fault_codes/haier.json",
+          "source_locator": "categories.refrigerator.codes[6]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_014_haier_E7_meaning",
+      "query": "海尔冰箱 通讯不合格 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "haier:E7",
+          "relevance": 1,
+          "match_any": [
+            "海尔冰箱 故障码 E7：通讯不合格"
+          ],
+          "source": "data/fault_codes/haier.json",
+          "source_locator": "categories.refrigerator.codes[6]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_015_haier_E8_code",
+      "query": "海尔冰箱 显示 E8 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "haier:E8",
+          "relevance": 1,
+          "match_any": [
+            "海尔冰箱 故障码 E8：过零不合格"
+          ],
+          "source": "data/fault_codes/haier.json",
+          "source_locator": "categories.refrigerator.codes[7]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_016_haier_E8_meaning",
+      "query": "海尔冰箱 过零不合格 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "haier:E8",
+          "relevance": 1,
+          "match_any": [
+            "海尔冰箱 故障码 E8：过零不合格"
+          ],
+          "source": "data/fault_codes/haier.json",
+          "source_locator": "categories.refrigerator.codes[7]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_017_haier_H_L_code",
+      "query": "海尔冰箱 显示 H/L 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "haier:H/L",
+          "relevance": 1,
+          "match_any": [
+            "海尔冰箱 故障码 H/L：对应温区温度过高/过低提示"
+          ],
+          "source": "data/fault_codes/haier.json",
+          "source_locator": "categories.refrigerator.codes[8]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_018_haier_H_L_meaning",
+      "query": "海尔冰箱 对应温区温度过高/过低提示 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "haier:H/L",
+          "relevance": 1,
+          "match_any": [
+            "海尔冰箱 故障码 H/L：对应温区温度过高/过低提示"
+          ],
+          "source": "data/fault_codes/haier.json",
+          "source_locator": "categories.refrigerator.codes[8]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_019_midea_E1_code",
+      "query": "美的冰箱 显示 E1 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "midea:E1",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 E1：冷藏室传感器短路或断路"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[0]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_020_midea_E1_meaning",
+      "query": "美的冰箱 冷藏室传感器短路或断路 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "midea:E1",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 E1：冷藏室传感器短路或断路"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[0]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_021_midea_E2_code",
+      "query": "美的冰箱 显示 E2 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "midea:E2",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 E2：微冻室/冷冻室传感器故障"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[1]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_022_midea_E2_meaning",
+      "query": "美的冰箱 微冻室/冷冻室传感器故障 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "midea:E2",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 E2：微冻室/冷冻室传感器故障"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[1]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_023_midea_E3_code",
+      "query": "美的冰箱 显示 E3 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "midea:E3",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 E3：冷冻室/变温室传感器故障"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[2]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_024_midea_E3_meaning",
+      "query": "美的冰箱 冷冻室/变温室传感器故障 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "midea:E3",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 E3：冷冻室/变温室传感器故障"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[2]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_025_midea_E4_code",
+      "query": "美的冰箱 显示 E4 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "midea:E4",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 E4：环温传感器短路或断路"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[3]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_026_midea_E4_meaning",
+      "query": "美的冰箱 环温传感器短路或断路 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "midea:E4",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 E4：环温传感器短路或断路"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[3]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_027_midea_E5_code",
+      "query": "美的冰箱 显示 E5 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "midea:E5",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 E5：E2PROM/除霜传感器故障"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[4]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_028_midea_E5_meaning",
+      "query": "美的冰箱 E2PROM/除霜传感器故障 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "midea:E5",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 E5：E2PROM/除霜传感器故障"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[4]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_029_midea_E6_code",
+      "query": "美的冰箱 显示 E6 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "midea:E6",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 E6：超温报警（冷冻温度持续过高）"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[5]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_030_midea_E6_meaning",
+      "query": "美的冰箱 超温报警（冷冻温度持续过高） 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "midea:E6",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 E6：超温报警（冷冻温度持续过高）"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[5]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_031_midea_E7_code",
+      "query": "美的冰箱 显示 E7 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "midea:E7",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 E7：通讯不合格/化霜传感器故障"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[6]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_032_midea_E7_meaning",
+      "query": "美的冰箱 通讯不合格/化霜传感器故障 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "midea:E7",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 E7：通讯不合格/化霜传感器故障"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[6]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_033_midea_E8_code",
+      "query": "美的冰箱 显示 E8 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "midea:E8",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 E8：过零不合格/化霜传感器故障"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[7]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_034_midea_E8_meaning",
+      "query": "美的冰箱 过零不合格/化霜传感器故障 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "midea:E8",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 E8：过零不合格/化霜传感器故障"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[7]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_035_midea_E9_code",
+      "query": "美的冰箱 显示 E9 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "midea:E9",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 E9：控制板坏或制冷剂泄漏"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[8]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_036_midea_E9_meaning",
+      "query": "美的冰箱 控制板坏或制冷剂泄漏 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "midea:E9",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 E9：控制板坏或制冷剂泄漏"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[8]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_037_midea_H_L_code",
+      "query": "美的冰箱 显示 H/L 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "midea:H/L",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 H/L：对应温区温度过高/过低提示"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[9]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_038_midea_H_L_meaning",
+      "query": "美的冰箱 对应温区温度过高/过低提示 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "midea:H/L",
+          "relevance": 1,
+          "match_any": [
+            "美的冰箱 故障码 H/L：对应温区温度过高/过低提示"
+          ],
+          "source": "data/fault_codes/midea.json",
+          "source_locator": "categories.refrigerator.codes[9]",
+          "source_note": "公开维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_039_siemens_E1_code",
+      "query": "西门子冰箱 显示 E1 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "siemens:E1",
+          "relevance": 1,
+          "match_any": [
+            "西门子冰箱 故障码 E1：冷藏室空气温度传感器故障"
+          ],
+          "source": "data/fault_codes/siemens.json",
+          "source_locator": "categories.refrigerator.codes[0]",
+          "source_note": "第三方维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_040_siemens_E1_meaning",
+      "query": "西门子冰箱 冷藏室空气温度传感器故障 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "siemens:E1",
+          "relevance": 1,
+          "match_any": [
+            "西门子冰箱 故障码 E1：冷藏室空气温度传感器故障"
+          ],
+          "source": "data/fault_codes/siemens.json",
+          "source_locator": "categories.refrigerator.codes[0]",
+          "source_note": "第三方维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_041_siemens_E2_code",
+      "query": "西门子冰箱 显示 E2 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "siemens:E2",
+          "relevance": 1,
+          "match_any": [
+            "西门子冰箱 故障码 E2：冷藏室蒸发器传感器故障"
+          ],
+          "source": "data/fault_codes/siemens.json",
+          "source_locator": "categories.refrigerator.codes[1]",
+          "source_note": "第三方维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_042_siemens_E2_meaning",
+      "query": "西门子冰箱 冷藏室蒸发器传感器故障 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "siemens:E2",
+          "relevance": 1,
+          "match_any": [
+            "西门子冰箱 故障码 E2：冷藏室蒸发器传感器故障"
+          ],
+          "source": "data/fault_codes/siemens.json",
+          "source_locator": "categories.refrigerator.codes[1]",
+          "source_note": "第三方维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_043_siemens_E3_code",
+      "query": "西门子冰箱 显示 E3 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "siemens:E3",
+          "relevance": 1,
+          "match_any": [
+            "西门子冰箱 故障码 E3：冷冻室传感器故障"
+          ],
+          "source": "data/fault_codes/siemens.json",
+          "source_locator": "categories.refrigerator.codes[2]",
+          "source_note": "第三方维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_044_siemens_E3_meaning",
+      "query": "西门子冰箱 冷冻室传感器故障 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "siemens:E3",
+          "relevance": 1,
+          "match_any": [
+            "西门子冰箱 故障码 E3：冷冻室传感器故障"
+          ],
+          "source": "data/fault_codes/siemens.json",
+          "source_locator": "categories.refrigerator.codes[2]",
+          "source_note": "第三方维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_045_siemens_E4_code",
+      "query": "西门子冰箱 显示 E4 是什么故障",
+      "relevant": [
+        {
+          "doc_id": "siemens:E4",
+          "relevance": 1,
+          "match_any": [
+            "西门子冰箱 故障码 E4：冷冻室冷凝器温度传感器故障"
+          ],
+          "source": "data/fault_codes/siemens.json",
+          "source_locator": "categories.refrigerator.codes[3]",
+          "source_note": "第三方维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+代码查询）；标签来源 data/fault_codes"
+    },
+    {
+      "id": "ir_046_siemens_E4_meaning",
+      "query": "西门子冰箱 冷冻室冷凝器温度传感器故障 是什么原因",
+      "relevant": [
+        {
+          "doc_id": "siemens:E4",
+          "relevance": 1,
+          "match_any": [
+            "西门子冰箱 故障码 E4：冷冻室冷凝器温度传感器故障"
+          ],
+          "source": "data/fault_codes/siemens.json",
+          "source_locator": "categories.refrigerator.codes[3]",
+          "source_note": "第三方维修资料"
+        }
+      ],
+      "provenance": "由故障码表条目机械派生（品牌+含义查询）；标签来源 data/fault_codes"
+    }
+  ]
+}

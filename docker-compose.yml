@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在仓库根目录 .env 设置 POSTGRES_PASSWORD}
       POSTGRES_DB: appliance_doctor
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -23,6 +23,12 @@ services:
       - milvus_data:/milvus_data
     ports:
       - "19530:19530"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; s=socket.create_connection(('127.0.0.1', 19530), 2); s.close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
 
   redis:
     image: redis/redis-stack-server:latest
@@ -43,21 +49,71 @@ services:
       dockerfile: backend/Dockerfile
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+psycopg2://postgres:postgres@postgres:5432/appliance_doctor
+      DATABASE_URL: postgresql+psycopg2://postgres:${POSTGRES_PASSWORD:?请在仓库根目录 .env 设置 POSTGRES_PASSWORD}@postgres:5432/appliance_doctor
       MILVUS_URI: http://milvus:19530
       REDIS_URL: redis://redis:6379/0
       DATA_DIR: /app/data
       HF_ENDPOINT: https://hf-mirror.com
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
+      JWT_SECRET: ${JWT_SECRET:?请在仓库根目录 .env 设置 JWT_SECRET}
+      ADMIN_API_KEY: ${ADMIN_API_KEY:?请在仓库根目录 .env 设置 ADMIN_API_KEY}
+      MCP_API_KEY: ${MCP_API_KEY:-}
+      OTEL_ENABLED: ${OTEL_ENABLED:-1}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-appliance-doctor}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_JSON: ${LOG_JSON:-1}
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
       milvus:
-        condition: service_started
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    stop_grace_period: 30s
+    environment:
+      DATABASE_URL: postgresql+psycopg2://postgres:${POSTGRES_PASSWORD:?请在仓库根目录 .env 设置 POSTGRES_PASSWORD}@postgres:5432/appliance_doctor
+      MILVUS_URI: http://milvus:19530
+      REDIS_URL: redis://redis:6379/0
+      DATA_DIR: /app/data
+      HF_ENDPOINT: https://hf-mirror.com
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
+      JOB_QUEUE_NAME: ${JOB_QUEUE_NAME:-diagnose}
+      JOB_CONSUMER_GROUP: ${JOB_CONSUMER_GROUP:-appliance-doctor-workers}
+      JOB_WORKER_CONCURRENCY: ${JOB_WORKER_CONCURRENCY:-1}
+      JOB_MAX_ATTEMPTS: ${JOB_MAX_ATTEMPTS:-3}
+      JOB_RETRY_BACKOFF_SECONDS: ${JOB_RETRY_BACKOFF_SECONDS:-1.0}
+      JOB_VISIBILITY_TIMEOUT_MS: ${JOB_VISIBILITY_TIMEOUT_MS:-180000}
+      JOB_TTL_SECONDS: ${JOB_TTL_SECONDS:-3600}
+      OTEL_ENABLED: ${OTEL_ENABLED:-1}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-appliance-doctor-worker}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_JSON: ${LOG_JSON:-1}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      milvus:
+        condition: service_healthy
 
   frontend:
     build:
@@ -66,8 +122,15 @@ services:
     restart: unless-stopped
     ports:
       - "5173:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
 volumes:
   pgdata:

@@ -3,17 +3,19 @@
 用法（在 backend 目录、已激活 venv）：
     python test_mcp.py
 
-预期：列出 4 个工具（fault_code / nameplate / symptom / safety_manual），
+预期：列出 5 个工具（fault_code / rag_retrieve / nameplate / symptom / safety_manual），
 并返回海尔冰箱 E1 的查表结果。
 """
 import asyncio
+import sys
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 
 async def main() -> None:
-    params = StdioServerParameters(command="python", args=["-m", "app.mcp_server"])
+    # 使用当前解释器（venv）启动子进程，避免 PATH 里的系统 python 缺少依赖
+    params = StdioServerParameters(command=sys.executable, args=["-m", "app.mcp_server"])
     async with stdio_client(params) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()

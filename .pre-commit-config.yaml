@@ -1,0 +1,16 @@
+# 安装：pip install -r backend/requirements-dev.txt && pre-commit install
+# 依赖：ruff（requirements-dev）、gitleaks 可执行文件（https://github.com/gitleaks/gitleaks#installing）
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff
+        name: ruff check
+        args: [--fix, --exit-non-zero-on-fix]
+        files: ^backend/.*\.pyi?$
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+        name: gitleaks

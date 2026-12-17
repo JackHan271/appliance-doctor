@@ -1,0 +1,118 @@
+# 运行依赖列表需与 backend/requirements.txt 保持同步（Docker 仍按 requirements.txt 安装，uv.lock 由本文件解析生成）
+[project]
+name = "appliance-doctor"
+version = "0.1.0"
+description = "家电医生：基于 LangGraph 的冰箱故障诊断 Web 应用"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "anthropic",
+    "langgraph",
+    "pymilvus",
+    "milvus-lite",
+    "sentence-transformers",
+    "dashscope",
+    "openai",
+    "python-dotenv",
+    "pydantic",
+    "mcp<2",
+    "pypdf",
+    "sqlalchemy",
+    "alembic>=1.13",
+    "pyjwt>=2.8",
+    "psycopg2-binary",
+    "redis",
+    "langgraph-checkpoint-redis",
+    "opentelemetry-api>=1.20",
+    "opentelemetry-sdk>=1.20",
+    "opentelemetry-exporter-otlp-proto-http>=1.20",
+    "prometheus-client>=0.20",
+    "tenacity>=8.2",
+    "pybreaker>=1.0",
+    "httpx>=0.27",
+    "pillow>=10.0",
+]
+
+[dependency-groups]
+dev = [
+    "fakeredis>=2.20",
+    "mypy>=1.10",
+    "pip-audit>=2.7",
+    "pre-commit>=3.7",
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+src = ["backend", "backend/tests"]
+extend-exclude = [
+    ".venv",
+    "backend/.venv",
+    "backend/milvus_data",
+    "frontend",
+    "data/manuals/raw",
+]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.ruff.lint.per-file-ignores]
+# config 必须先于 pymilvus import 以设置 MILVUS_URI，import 顺序不可自动调整
+"backend/app/vectordb.py" = ["I001"]
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+pythonpath = ["backend"]
+addopts = "-q"
+
+[tool.mypy]
+python_version = "3.12"
+mypy_path = "backend"
+files = [
+    "backend/tests",
+    "backend/app/context.py",
+    "backend/app/bm25.py",
+    "backend/app/json_utils.py",
+    "backend/app/offline.py",
+    "backend/app/citations.py",
+    "backend/app/embedding.py",
+    "backend/app/rerank.py",
+    "backend/app/safety",
+    "backend/app/prompts",
+    "backend/app/tools",
+    "backend/app/structured.py",
+    "backend/eval/metrics.py",
+    "backend/eval/retrieval.py",
+    "backend/eval/judge.py",
+    "backend/eval/calibrate_judge.py",
+    "backend/eval/manifest.py",
+    "backend/eval/gate.py",
+    "backend/eval/evaluator.py",
+    "backend/app/main.py",
+    "backend/app/worker.py",
+    "backend/app/api",
+    "backend/app/core",
+    "backend/app/media",
+    "backend/app/schemas",
+    "backend/app/repositories",
+    "backend/app/services",
+    "backend/app/runtime",
+]
+ignore_missing_imports = true
+check_untyped_defs = true
+no_implicit_optional = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_unused_configs = true
+
+[[tool.mypy.overrides]]
+# 存量模块有既有类型问题（见 P0-B01 清单记录），P0-B04/B05 只让其保持原状，
+# 不对其错误上报；新增/重构模块仍按上面的 files 全量检查，不是全局关闭。
+module = ["app.rag", "app.graph.diagnosis", "app.llm", "app.memory"]
+follow_imports = "skip"

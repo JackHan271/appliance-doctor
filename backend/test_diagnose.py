@@ -11,12 +11,35 @@ import urllib.request
 sys.stdout.reconfigure(encoding="utf-8")  # 保证中文正常打印
 
 BASE = "http://127.0.0.1:8000"
+_AUTH_TOKEN: str | None = None
+
+
+def ensure_auth() -> str:
+    """领取游客 JWT（/api/diagnose 需要 Authorization: Bearer）。"""
+    global _AUTH_TOKEN
+    if _AUTH_TOKEN:
+        return _AUTH_TOKEN
+    req = urllib.request.Request(
+        BASE + "/api/auth/guest",
+        data=b"{}",
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    _AUTH_TOKEN = data["access_token"]
+    return _AUTH_TOKEN
 
 
 def post(path: str, payload: dict) -> dict:
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(
-        BASE + path, data=data, headers={"Content-Type": "application/json"}
+        BASE + path,
+        data=data,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {ensure_auth()}",
+        },
     )
     with urllib.request.urlopen(req, timeout=120) as resp:
         return json.loads(resp.read().decode("utf-8"))

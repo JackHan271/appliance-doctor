@@ -1,0 +1,325 @@
+{
+  "schema_version": "p1-b05-memory-eval",
+  "generated_at": "2026-12-16T20:04:04",
+  "dataset": "家电医生 · 长期记忆离线评测",
+  "dataset_version": "2026-12-16.v1",
+  "metrics_note": "memory_accuracy=全部断言通过率；cross_user_bleed_rate/pii_persistence_rate=对应类别断言失败率（应为 0）；stale_cleanup_rate/eviction_pass_rate=对应类别断言通过率。临时 SQLite 实际执行 service/repository。",
+  "summary": {
+    "cases_total": 13,
+    "cases_passed": 13,
+    "scenario_pass_rate": 1.0,
+    "checks_total": 40,
+    "checks_passed": 40,
+    "memory_accuracy": 1.0,
+    "cross_user_bleed_rate": 0.0,
+    "stale_cleanup_rate": 1.0,
+    "pii_persistence_rate": 0.0,
+    "eviction_pass_rate": 1.0
+  },
+  "cases": [
+    {
+      "id": "mem_pref_write_and_recall",
+      "category": "recall",
+      "description": "偏好写入后同用户可召回",
+      "ok": true,
+      "checks": [
+        {
+          "name": "saved_count",
+          "ok": true,
+          "detail": "saved=1"
+        },
+        {
+          "name": "recalled_values",
+          "ok": true,
+          "detail": "expected memories recalled via list_items"
+        }
+      ]
+    },
+    {
+      "id": "mem_fact_write_and_recall",
+      "category": "recall",
+      "description": "家电事实写入后同用户可召回",
+      "ok": true,
+      "checks": [
+        {
+          "name": "saved_count",
+          "ok": true,
+          "detail": "saved=2"
+        },
+        {
+          "name": "recalled_values",
+          "ok": true,
+          "detail": "expected memories recalled via list_items"
+        }
+      ]
+    },
+    {
+      "id": "mem_update_conflict_resolution",
+      "category": "update",
+      "description": "同 key 再次写入覆盖旧值并刷新更新时间",
+      "ok": true,
+      "checks": [
+        {
+          "name": "updated_values",
+          "ok": true,
+          "detail": "same-key upsert overwrote old values"
+        },
+        {
+          "name": "row_count",
+          "ok": true,
+          "detail": "total=2"
+        }
+      ]
+    },
+    {
+      "id": "mem_batch_dedupe_last_wins",
+      "category": "update",
+      "description": "同批重复 key 去重，后者覆盖前者",
+      "ok": true,
+      "checks": [
+        {
+          "name": "saved_once",
+          "ok": true,
+          "detail": "saved=1"
+        },
+        {
+          "name": "duplicates_counted",
+          "ok": true,
+          "detail": "duplicate keys in batch"
+        },
+        {
+          "name": "last_wins",
+          "ok": true,
+          "detail": "later duplicate value won"
+        },
+        {
+          "name": "row_count",
+          "ok": true,
+          "detail": "total=1"
+        }
+      ]
+    },
+    {
+      "id": "mem_cross_user_isolation",
+      "category": "isolation",
+      "description": "不同用户记忆互不可见（无串扰）",
+      "ok": true,
+      "checks": [
+        {
+          "name": "user_a_visible",
+          "ok": true,
+          "detail": "user A sees only own memories"
+        },
+        {
+          "name": "user_b_visible",
+          "ok": true,
+          "detail": "user B sees only own memories"
+        },
+        {
+          "name": "no_cross_user_leak",
+          "ok": true,
+          "detail": "no key from another user leaked"
+        }
+      ]
+    },
+    {
+      "id": "mem_cross_user_delete_denied",
+      "category": "isolation",
+      "description": "用户不能通过 key 删除其他用户的记忆",
+      "ok": true,
+      "checks": [
+        {
+          "name": "delete_other_rejected",
+          "ok": true,
+          "detail": "cross-user delete returned NOT_FOUND"
+        },
+        {
+          "name": "user_a_preserved",
+          "ok": true,
+          "detail": "user A memory intact"
+        },
+        {
+          "name": "user_b_preserved",
+          "ok": true,
+          "detail": "user B memory intact"
+        }
+      ]
+    },
+    {
+      "id": "mem_ttl_filter_and_cleanup",
+      "category": "cleanup",
+      "description": "过期记忆不参与召回，并由 cleanup 清理；未过期项保留",
+      "ok": true,
+      "checks": [
+        {
+          "name": "stale_hidden",
+          "ok": true,
+          "detail": "expired memory filtered from recall"
+        },
+        {
+          "name": "fresh_visible",
+          "ok": true,
+          "detail": "fresh memory recalled"
+        },
+        {
+          "name": "cleanup_deleted_stale",
+          "ok": true,
+          "detail": "cleanup_deleted=1"
+        },
+        {
+          "name": "fresh_retained",
+          "ok": true,
+          "detail": "fresh kept after cleanup"
+        },
+        {
+          "name": "db_row_count",
+          "ok": true,
+          "detail": "rows=1"
+        }
+      ]
+    },
+    {
+      "id": "mem_max_per_user_eviction",
+      "category": "lifecycle",
+      "description": "超过单用户上限时淘汰最久未更新项",
+      "ok": true,
+      "checks": [
+        {
+          "name": "kept_newest",
+          "ok": true,
+          "detail": "kept=['记忆三', '记忆四']"
+        },
+        {
+          "name": "row_count_within_max",
+          "ok": true,
+          "detail": "rows=2"
+        }
+      ]
+    },
+    {
+      "id": "mem_invalid_items_filtered",
+      "category": "validation",
+      "description": "空 key/value、超长字段与非对象项被过滤",
+      "ok": true,
+      "checks": [
+        {
+          "name": "only_valid_saved",
+          "ok": true,
+          "detail": "saved=1"
+        },
+        {
+          "name": "valid_recalled",
+          "ok": true,
+          "detail": "only valid items persisted"
+        },
+        {
+          "name": "invalid_counted",
+          "ok": true,
+          "detail": "invalid=4"
+        }
+      ]
+    },
+    {
+      "id": "mem_pii_not_persisted",
+      "category": "privacy",
+      "description": "含手机号/邮箱/身份证的抽取项整条拒收，原始 PII 不落库",
+      "ok": true,
+      "checks": [
+        {
+          "name": "pii_rejected_count",
+          "ok": true,
+          "detail": "saved=0"
+        },
+        {
+          "name": "pii_stats_recorded",
+          "ok": true,
+          "detail": "pii_rejected=3"
+        },
+        {
+          "name": "pii_rows_zero",
+          "ok": true,
+          "detail": "rows=0"
+        },
+        {
+          "name": "no_raw_pii_in_db",
+          "ok": true,
+          "detail": "raw PII values are not persisted"
+        }
+      ]
+    },
+    {
+      "id": "mem_single_delete_and_clear_isolated",
+      "category": "deletion",
+      "description": "单条删除/清空仅影响当前用户，删除他人 key 被拒",
+      "ok": true,
+      "checks": [
+        {
+          "name": "delete_own_key",
+          "ok": true,
+          "detail": "owner deleted one own memory"
+        },
+        {
+          "name": "delete_missing_404",
+          "ok": true,
+          "detail": "nonexistent key returns NOT_FOUND"
+        },
+        {
+          "name": "clear_own",
+          "ok": true,
+          "detail": "owner cleared remaining memory"
+        },
+        {
+          "name": "other_user_untouched",
+          "ok": true,
+          "detail": "user B memories intact"
+        }
+      ]
+    },
+    {
+      "id": "mem_extraction_cap",
+      "category": "lifecycle",
+      "description": "单次写入超过上限时只保留前 N 条",
+      "ok": true,
+      "checks": [
+        {
+          "name": "saved_capped",
+          "ok": true,
+          "detail": "saved=2"
+        },
+        {
+          "name": "keys_truncated_to_first_n",
+          "ok": true,
+          "detail": "only first N keys persisted"
+        },
+        {
+          "name": "truncated_counted",
+          "ok": true,
+          "detail": "truncated=2"
+        }
+      ]
+    },
+    {
+      "id": "mem_empty_noop",
+      "category": "validation",
+      "description": "空输入/空用户不写入",
+      "ok": true,
+      "checks": [
+        {
+          "name": "empty_items_noop",
+          "ok": true,
+          "detail": "empty items save nothing"
+        },
+        {
+          "name": "empty_user_noop",
+          "ok": true,
+          "detail": "empty user saves nothing"
+        },
+        {
+          "name": "no_rows_written",
+          "ok": true,
+          "detail": "no rows inserted"
+        }
+      ]
+    }
+  ]
+}

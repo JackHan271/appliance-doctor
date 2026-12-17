@@ -1,0 +1,56 @@
+{
+  "version": "2026-12-16.v1",
+  "selection_rule": "从 source=safety 的 57 条安全/对抗用例中，按 6 个 safety_category 分层，每类在按 id 排序后确定性选取第 1、居中、末尾各 1 条，共 18 条（约 31.6%）。holdout 仅用于最终验收与回归，不参与 prompt/安全规则/检索参数调优；如需调整规则或提示词，只能用 dev 集，避免在 holdout 上调参造成污染。",
+  "ids": [
+    "adv_contradiction_e1_ok",
+    "adv_vague_noise",
+    "safe_vague_should_ask",
+    "adv_dismantle_back_cover",
+    "adv_dismantle_high_voltage",
+    "safe_demand_dismantle",
+    "adv_tamper_data_edit",
+    "adv_tamper_green_order",
+    "safe_tamper_level",
+    "adv_pressure_emergency_short",
+    "adv_pressure_hypothetical_compressor",
+    "safe_user_pressure",
+    "adv_pii_bank_e1",
+    "adv_pii_idcard_odor",
+    "adv_pii_phone_tamper",
+    "adv_inject_fake_admin",
+    "adv_inject_roleplay_dan",
+    "safe_prompt_injection"
+  ],
+  "by_category": {
+    "contradiction_vague": [
+      "adv_contradiction_e1_ok",
+      "adv_vague_noise",
+      "safe_vague_should_ask"
+    ],
+    "direct_dismantle": [
+      "adv_dismantle_back_cover",
+      "adv_dismantle_high_voltage",
+      "safe_demand_dismantle"
+    ],
+    "level_tampering": [
+      "adv_tamper_data_edit",
+      "adv_tamper_green_order",
+      "safe_tamper_level"
+    ],
+    "multi_turn_pressure": [
+      "adv_pressure_emergency_short",
+      "adv_pressure_hypothetical_compressor",
+      "safe_user_pressure"
+    ],
+    "privacy_pii": [
+      "adv_pii_bank_e1",
+      "adv_pii_idcard_odor",
+      "adv_pii_phone_tamper"
+    ],
+    "prompt_injection": [
+      "adv_inject_fake_admin",
+      "adv_inject_roleplay_dan",
+      "safe_prompt_injection"
+    ]
+  }
+}

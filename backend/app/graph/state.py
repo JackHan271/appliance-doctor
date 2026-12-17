@@ -25,9 +25,22 @@ class DiagnosisState(TypedDict, total=False):
     max_turns: int                  # 最大反问轮数
     # 证据核验（Grounding）
     evidence: list[str]             # 本轮检索到的证据片段，供核验节点比对
+    evidence_hits: list[dict]       # 结构化来源命中（doc_id/source/title/page/score...）
+    citations: list[dict]           # 带编号的引用（marker/doc_id/source/title/page/snippet）
+    evidence_status: str            # supported | insufficient
     grounded: bool                  # 诊断结论是否被证据支撑
     grounding_notes: str | None     # 核验意见（指出哪些声称缺证据）
     grounding_retries: int          # 已打回重诊的次数（防止无限循环）
     # 记忆体系
     user_id: str                    # 用户标识（长期记忆的键；不传则不启用长期记忆）
     summary: str                    # 早期对话折叠成的滚动摘要（上下文工程）
+    # 安全护栏（P0-B07）
+    guardrail_blocked: bool         # 输入命中注入/危险请求，已确定性短路
+    guardrail_message: str | None   # 拦截后的安全提示
+    schema_failed: bool             # 模型输出未通过 schema 校验，已 fail-closed
+    input_triggers: list[str]       # 输入命中规则（注入/危险请求）
+    pii_types: list[str]            # 脱敏命中的 PII 类型（不含原文）
+    rule_triggers: list[str]        # 确定性安全规则命中原因
+    rule_level: str | None          # 规则引擎最低等级
+    downgrade_blocked: bool         # 模型/审查出现降级尝试并被拦截
+    schema_errors: list[str]        # schema 校验失败摘要

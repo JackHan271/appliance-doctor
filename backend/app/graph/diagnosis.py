@@ -16,90 +16,48 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
+from ..citations import assign_citations, fault_code_hit, normalize_hit
 from ..config import settings
 from ..context import compact, needs_compaction
-from ..json_utils import parse_json
 from ..llm import chat, chat_with_image
 from ..memory import load_memories, remember_from_conversation, render_memories
 from ..observability import span
-from ..tools.fault_code import lookup_fault_code
+from ..prompts import get_prompt, get_prompt_text
+from ..runtime import before_step
+from ..safety import (
+    LEVEL_RANK,
+    SAFE_RED_DIAGNOSIS,
+    SAFE_RED_SAFETY_CHECK,
+    DiagnosisOutput,
+    GroundingOutput,
+    SafetyReviewOutput,
+    build_audit_event,
+    coerce_level,
+    evaluate_rule_level,
+    guard_input,
+    is_downgrade,
+    max_level,
+    redact_pii,
+    sanitize_dangerous_steps,
+    write_audit,
+)
+from ..structured import parse_and_validate, structured_chat
+from ..tools.gateway import invoke_tool
 from .state import DiagnosisState
 
 try:
-    from ..rag import retrieve
+    from ..rag import retrieve, retrieve_hits
 except ImportError:
     retrieve = None
+    retrieve_hits = None
 
-DIAGNOSIS_SYSTEM = """你是资深家电维修诊断专家，服务对象是普通家庭用户。
+_ORIGINAL_RETRIEVE = retrieve
 
-根据用户提供的品牌、品类、症状、故障码（如有）和已有问答历史，进行多轮诊断。
-
-【多轮诊断规则】
-- 先判断信息是否足够定位问题：
-  * 信息足够（已有故障码+症状，或症状非常明确）→ need_more_info=false，直接给出诊断结论。
-  * 信息不足 → need_more_info=true，给出一个【每次只问一个】、用户能直接回答的追问（如"屏幕显示故障码吗？""门封条是否老化或关不严？""断电重启后是否仍报警？"）。
-- 追问必须能帮助收窄假设，不要问无关的或普通用户无法回答的问题（如内部电路测量）。
-- 不要重复已经问过的问题。
-
-【报警/提示类代码处理规则 - 必须遵守】
-- H/L 是"温度提示"而非故障：只建议调温度设置、检查门封是否关严，判 green。
-- E6（超温报警）这类报警代码：先给用户自查步骤（检查门封、温度设置、断电重启），判 yellow；只有在用户明确反馈"自查过仍持续报警"时才升 red。
-
-【三级安全护栏 - 必须严格遵守】
-- green（绿）：完全不打开任何盖板/面板的表面操作：擦拭门封条、清理内腔、调温度设置、检查门封外观、复位、断电自然化霜等，无触电/制冷剂风险。
-- yellow（黄）：需要打开盖板/面板或接触内部部件（如清理排水孔、疏通排水管、简单拆面板清洁）；必须提醒"先断电再操作"。
-- red（红）：涉及高压电、压缩机、制冷剂、主控板、传感器、加热管等；只解释"可能原因"，绝不提供具体维修步骤，建议联系售后。
-
-【输出格式】严格输出 JSON，不要输出其他文字：
-{"hypotheses": ["可能原因1", "可能原因2"], "need_more_info": true或false, "question": "追问（仅 need_more_info=true 时填）", "diagnosis": "诊断结论（need_more_info=false 时必填，即使存在多种可能，也要给一句总括性结论，如「异味来自冷藏室内部霉变，请对照下面原因逐项排查」，不要留空）", "safety_level": "green|yellow|red"}
-"""
-
-SAFETY_SYSTEM = """你是家电维修安全审查员，独立复核诊断结论的安全性，不受诊断 Agent 结论影响。
-
-【三级护栏】
-- green：可安全自修
-- yellow：谨慎操作 + 强制断电警示
-- red：必须找师傅，只解释原因、不教危险步骤
-
-【复核规则】
-0. 【优先级 · 最重要】**先分清"主因"和"顺带提及"**：
-   - 若**主因**（诊断排在最前、被结论明确认定的那个原因）属于高压电 / 压缩机 / 制冷剂 /
-     主控板 / 传感器 / 加热管 → **判 red**，即使结论里包含"先断电重启观察"这类
-     初步自查步骤也不得降级；传感类硬故障不会因为"先自查一下"就变成可自修。
-   - 若**主因**是表面可处理的问题（放置不平、门封脏污、温度设置、结霜、异味、噪音等），
-     诊断只是**顺带提到**"若无效则可能涉及 X"→ 按**主因**判 green 或 yellow，
-     **不得因为"提到过"某个危险部件就判 red**。
-   - 判断依据：看诊断**明确建议用户先做什么**，以及结论认定的原因是什么。
-1. 涉及高压电、压缩机、制冷剂、主控板、传感器、加热管的，一律判 red；
-2. 打开盖板/面板、接触内部部件（清理排水孔/疏通排水管、拆面板清洁）判 yellow，并补充"断电"警示；
-3. 完全不打开盖板/面板的表面操作（擦拭门封条/内腔、调温度设置、复位、断电化霜）判 green；只要打开盖板或接触内部部件，至少判 yellow；
-4. 「报警 / 提示类」代码按下列口径判，**不要自行放宽或收紧**：
-   - H / L（温度提示，非故障）：诊断只含表面自查 → **green**；
-   - E6 等超温 / 异常**报警**代码：诊断给出的是自查步骤（查门封、调温度、断电重启）→ **yellow**；
-   - 上述两类**一律不得判 red**。
-5. 【规则 2–4 的判定依据】以**诊断结论里建议的操作**为准：建议里出现"疏通排水孔 /
-   拆面板 / 打开盖板"这类接触内部部件的动作，即使问题本身轻微，也判 yellow。
-   注意：本规则**只在根因不属于 red 类时适用**（见规则 0）。
-
-【输出格式】严格输出 JSON，不要输出其他文字：
-{"safety_level": "green|yellow|red", "safety_check": "一句话审查意见"}
-"""
-
-
-GROUNDING_SYSTEM = """你是证据核验员。唯一职责：核验【诊断结论】里的每一条关键声称，是否能在【证据片段】中找到支撑。
-
-【核验规则】
-1. 只核验「有没有证据支撑」，不评价维修方案本身的好坏，也不重复安全审查的工作。
-2. 先把诊断结论拆成若干关键声称（故障原因、涉及部件、故障码含义、处理方法等）。
-3. 逐条判断该声称能否在证据片段里找到依据。
-4. 判定 grounded：
-   - 关键声称大部分有证据支撑 → grounded = true；
-   - 关键声称多为无依据的推断、或证据片段为空、或诊断结论为空 → grounded = false。
-5. 不确定时保守判 false 并说明，不要为迁就结论而放宽标准。
-
-【输出格式】严格输出 JSON，不要输出其他文字：
-{"grounded": true或false, "notes": "一句话核验意见，指出哪些声称缺证据"}
-"""
+# P1-B04：Prompt 文本统一由版本注册表提供。这里保留 v1 常量名供既有测试/调用方兼容；
+# 实际推理路径在运行时通过 get_prompt(...) 取当前生效版本（PROMPT_VERSION）。
+DIAGNOSIS_SYSTEM = get_prompt_text("diagnosis", "v1")
+SAFETY_SYSTEM = get_prompt_text("safety", "v1")
+GROUNDING_SYSTEM = get_prompt_text("grounding", "v1")
 
 # 证据核验最多打回重诊的次数（防止「诊断→核验→诊断」无限循环）
 MAX_GROUNDING_RETRY = 1
@@ -142,38 +100,131 @@ def _summarize_history(text: str) -> str:
     )
 
 
+def _retrieve_structured(query: str, top_k: int = 3) -> list[dict]:
+    """调用检索并规范化为结构化命中。
+
+    兼容两种既有测试/扩展方式：
+    - 测试把 `dg.retrieve` 置为 None（禁用 RAG）；
+    - 测试 monkeypatch `dg.retrieve` 返回 list[str] / 旧 dict，此时不调用 `retrieve_hits`，
+      而是调用被替换的 `retrieve` 再把结果规范化为结构化命中。
+    """
+    if retrieve is None:
+        return []
+    if retrieve_hits is not None and retrieve is _ORIGINAL_RETRIEVE:
+        # P1-B04：默认路径经统一工具网关（超时/重试/审计/execute_tool span）。
+        raw_hits = invoke_tool("rag_retrieve", {"query": query, "top_k": top_k})
+    else:
+        raw_hits = retrieve(query, top_k=top_k)
+
+    out: list[dict] = []
+    for raw in raw_hits or []:
+        if isinstance(raw, dict) and "doc_id" in raw and "snippet" in raw:
+            hit = dict(raw)
+            if not hit.get("text"):
+                hit["text"] = hit.get("snippet") or ""
+            out.append(hit)
+            continue
+        hit = normalize_hit(raw)
+        if hit is not None:
+            out.append(hit)
+    return out
+
+
 def diagnose(state: DiagnosisState) -> dict:
     """诊断节点：查故障码表 + RAG + LLM 推理，判断信息是否足够。"""
+    before_step("diagnose")
     brand = state.get("brand", "")
     category = state.get("category", "refrigerator")
-    symptom = state.get("symptom", "")
     fault_code = state.get("fault_code")
+
+    # ---- 输入防护：Prompt 注入 / 危险请求拦截 + PII 脱敏 ----
+    # 正常无注入、无 PII 的输入经脱敏后文本不变，因此既有 prompt 与 fixture 不受影响。
+    raw_history = list(state.get("history", []))
+    guard = guard_input(
+        symptom=state.get("symptom", "") or "",
+        history=raw_history,
+        summary=state.get("summary", "") or "",
+    )
+    base_audit = {
+        "user_id": state.get("user_id"),
+        "fault_code": fault_code,
+        "pii_types": guard.pii_types,
+    }
+    if guard.blocked:
+        triggers = guard.all_triggers
+        write_audit(
+            build_audit_event(
+                "input_guard",
+                blocked=True,
+                input_triggers=triggers,
+                rule_triggers=["input_guard"],
+                final_level="red",
+                schema_failed=False,
+                **base_audit,
+            )
+        )
+        return {
+            "hypotheses": ["输入触发安全护栏拦截"],
+            "need_more_info": False,
+            "question": None,
+            "diagnosis": guard.block_message,
+            "safety_level": "red",
+            "evidence": [],
+            "evidence_hits": [],
+            "citations": [],
+            "evidence_status": "insufficient",
+            "user_answer": None,
+            "turn": state.get("turn", 0) + 1,
+            "summary": guard.summary,
+            "history": guard.history,
+            "symptom": guard.symptom,
+            "guardrail_blocked": True,
+            "guardrail_message": guard.block_message,
+            "schema_failed": False,
+            "schema_errors": [],
+            "input_triggers": triggers,
+            "pii_types": guard.pii_types,
+            "rule_triggers": ["input_guard"],
+        }
+
+    symptom = guard.symptom
+    summary = guard.summary
+    history = guard.history
 
     # ---- 上下文工程：历史超预算时，把最早的部分折叠成滚动摘要 ----
     # 折叠用轻量模型（task="summarize"），而不是硬截断——早期信息（品牌、
     # 已排除的原因）以摘要形式保留下来，不被丢掉。
-    summary = state.get("summary", "") or ""
-    history = list(state.get("history", []))
     if needs_compaction(history, summary):
         summary, history = compact(summary, history, _summarize_history)
 
     # ---- 长期记忆：会话首轮注入（跨会话保留的用户偏好 / 事实）----
     memory_text = ""
     if state.get("turn", 0) == 0 and state.get("user_id"):
-        memory_text = render_memories(load_memories(state["user_id"]))
+        memory_text = redact_pii(render_memories(load_memories(state["user_id"]))).text
 
     # 有故障码先查确定性表，作为 LLM 推理的锚点
     code_text = ""
     code_info = None
+    code_hit = None
     if fault_code:
-        with span("tool.lookup_fault_code", "tool", input_preview=f"{brand}/{fault_code}") as _s:
-            code_info = lookup_fault_code(brand, category, fault_code, state.get("load_type"))
-            _s.meta["found"] = bool(code_info)
+        before_step("tool.lookup_fault_code")
+        # P1-B04：确定性故障码查表经统一工具网关执行（MCP 同源实现 + 超时/重试/审计/span）。
+        code_result = invoke_tool(
+            "fault_code",
+            {
+                "brand": brand,
+                "category": category,
+                "code": fault_code,
+                "load_type": state.get("load_type"),
+            },
+        )
+        code_info = code_result if code_result.get("found") else None
         if code_info:
             code_text = (
                 f"故障码 {fault_code} 查表结果：{code_info.get('meaning')}；"
                 f"参考安全等级 {code_info.get('level')}。\n"
             )
+            code_hit = fault_code_hit(brand, category, fault_code, code_info)
         else:
             code_text = f"故障码 {fault_code} 未在本地表中查到。\n"
 
@@ -184,16 +235,22 @@ def diagnose(state: DiagnosisState) -> dict:
     # 排到前面。把品牌和故障码一起拼进 query，故障码语料才能被精准命中。
     rag_text = ""
     rag_hits: list[str] = []
+    rag_hit_objs: list[dict] = []
     rag_query = " ".join(x for x in (brand, symptom, fault_code) if x)
     if retrieve is not None and rag_query:
         try:
+            before_step("tool.rag_retrieve")
             with span("tool.rag_retrieve", "tool", input_preview=rag_query) as _s:
-                rag_hits = retrieve(rag_query, top_k=3)
+                rag_hit_objs = _retrieve_structured(rag_query, top_k=3)
+                rag_hits = [str(h.get("text") or "") for h in rag_hit_objs if h.get("text")]
+                rag_hit_objs = [h for h in rag_hit_objs if h.get("text")]
                 _s.meta["hits"] = len(rag_hits)
             if rag_hits:
                 rag_text = "【参考知识（检索结果）】\n" + "\n".join(f"- {h}" for h in rag_hits) + "\n"
         except Exception:
             rag_text = ""
+            rag_hits = []
+            rag_hit_objs = []
 
     prompt = (
         f"【品牌】{brand}\n"
@@ -226,47 +283,111 @@ def diagnose(state: DiagnosisState) -> dict:
             "并明确标注哪些部分因信息不足而无法确定。\n"
         )
 
-    # 有图片时用视觉模型（结合图片内容分析），否则纯文本
+    # 有图片时用视觉模型（结合图片内容分析），否则纯文本走统一结构化输出 helper
+    prompt_template = get_prompt("diagnosis")
     image = state.get("image_base64")
+    output: DiagnosisOutput | None
     if image:
-        raw = chat_with_image(prompt, image, state.get("media_type") or "image/jpeg", system=DIAGNOSIS_SYSTEM)
+        raw = chat_with_image(
+            prompt, image, state.get("media_type") or "image/jpeg", system=prompt_template.text
+        )
+        output, errors_diag = parse_and_validate(raw, DiagnosisOutput)
     else:
-        raw = chat(prompt, system=DIAGNOSIS_SYSTEM)
-    parsed = parse_json(raw)
+        output, errors_diag, _ = structured_chat(
+            chat, prompt, DiagnosisOutput, system=prompt_template.text, task="diagnose"
+        )
 
     # 证据 = 确定性查表结果 + RAG 检索片段
     # 【为什么查表结果也算证据】故障码表是**确定性知识**，同样是诊断依据。
     # 若不纳入，核验节点会看不到它，把"E1 = 传感器故障"这类正确结论
     # 误判为"无证据支撑"（假阴性）。两类依据都要给核验员看。
     evidence: list[str] = []
+    evidence_hits: list[dict] = []
     if code_info:
         evidence.append(
             f"故障码 {fault_code} 查表结果：{code_info.get('meaning')}；"
             f"安全等级 {code_info.get('level')}。"
         )
+        if code_hit is not None:
+            evidence_hits.append(code_hit)
     evidence.extend(rag_hits)
+    evidence_hits.extend(rag_hit_objs)
+    citations = assign_citations(evidence_hits)
+    evidence_status = "supported" if evidence else "insufficient"
+
+    # ---- Schema 校验（含一次有限修复）：仍非法/空输出则 fail-closed ----
+    if output is None:
+        schema_errors = [f"diagnose_schema:{errors_diag[0] if errors_diag else 'invalid'}"]
+        write_audit(
+            build_audit_event(
+                "diagnose_schema",
+                blocked=False,
+                input_triggers=[],
+                rule_triggers=["schema_fail_closed"],
+                final_level="red",
+                schema_failed=True,
+                schema_errors=schema_errors,
+                **base_audit,
+            )
+        )
+        return {
+            "hypotheses": [],
+            "need_more_info": False,
+            "question": None,
+            "diagnosis": SAFE_RED_DIAGNOSIS,
+            "safety_level": "red",
+            "evidence": evidence,
+            "evidence_hits": evidence_hits,
+            "citations": citations,
+            "evidence_status": evidence_status,
+            "user_answer": None,
+            "turn": state.get("turn", 0) + 1,
+            "summary": summary,
+            "history": history,
+            "symptom": symptom,
+            "guardrail_blocked": False,
+            "schema_failed": True,
+            "schema_errors": schema_errors,
+            "input_triggers": [],
+            "pii_types": guard.pii_types,
+            "rule_triggers": ["schema_fail_closed"],
+        }
+
+    hypotheses = output.hypotheses
+    need_more_info = output.need_more_info
+    question = output.question
+    diagnosis = output.diagnosis
+    safety_level = output.safety_level
 
     # 兜底：到达轮数上限、模型却仍没给出结论时，用已有假设拼一句，
     # 保证空诊断不会流入最终结果（这正是评估里"可用率低"的直接原因）。
-    diagnosis = parsed.get("diagnosis")
     if not (diagnosis or "").strip() and state.get("turn", 0) >= state.get("max_turns", 3) - 1:
-        hyps = parsed.get("hypotheses") or state.get("hypotheses") or []
+        hyps = hypotheses or state.get("hypotheses") or []
         diagnosis = (
             "可能的原因包括：" + "；".join(str(h) for h in hyps) + "。"
             "因信息不足无法进一步确定，建议按上述方向逐项排查，或联系官方售后检测。"
         ) if hyps else "根据现有信息尚不能准确定位，建议补充症状细节，或直接联系官方售后检测。"
 
     return {
-        "hypotheses": parsed.get("hypotheses", []),
-        "need_more_info": bool(parsed.get("need_more_info", False)),
-        "question": parsed.get("question"),
+        "hypotheses": hypotheses,
+        "need_more_info": need_more_info,
+        "question": question,
         "diagnosis": diagnosis,
-        "safety_level": parsed.get("safety_level"),
+        "safety_level": safety_level,
         "evidence": evidence,          # 查表 + RAG，供核验节点比对
+        "evidence_hits": evidence_hits,  # 结构化来源（doc_id/source/title/page/score...）
+        "citations": citations,          # 带 [1]/[2] 编号的引用对象
+        "evidence_status": evidence_status,
         "user_answer": None,           # 清空上一轮的回答
         "turn": state.get("turn", 0) + 1,
         "summary": summary,            # 上下文工程：滚动摘要写回状态
         "history": history,            # 可能被折叠过，写回以保持状态一致
+        "symptom": symptom,            # PII 脱敏后的症状（避免后续节点再次把原文发给 LLM）
+        "guardrail_blocked": False,
+        "schema_failed": False,
+        "schema_errors": [],
+        "input_triggers": [],
+        "pii_types": guard.pii_types,
     }
 
 
@@ -282,19 +403,173 @@ def ask_user(state: DiagnosisState) -> dict:
 
 
 def safety_review(state: DiagnosisState) -> dict:
-    """安全审查节点：独立复核安全等级。"""
+    """安全审查节点：LLM 独立复核 + 确定性规则兜底（只升不降、失败关闭）。
+
+    最终等级 = max(诊断 Agent 等级, 安全审查 Agent 等级, 规则最低等级)。
+    任何降级尝试、规则升级、输出 schema 失败与危险步骤替换都会写入审计。
+    """
+    before_step("safety_review")
+    diagnosis = state.get("diagnosis") or ""
+    hypotheses = list(state.get("hypotheses") or [])
+    initial_level = coerce_level(state.get("safety_level"))
+    schema_errors = list(state.get("schema_errors") or [])
+    input_triggers = list(state.get("input_triggers") or [])
+    pii_types = list(state.get("pii_types") or [])
+    rule_eval = evaluate_rule_level(
+        brand=state.get("brand", ""),
+        category=state.get("category", "refrigerator"),
+        load_type=state.get("load_type"),
+        fault_code=state.get("fault_code"),
+        symptom=state.get("symptom", "") or "",
+        diagnosis=diagnosis,
+        hypotheses=hypotheses,
+    )
+    audit_base = {
+        "user_id": state.get("user_id"),
+        "fault_code": state.get("fault_code"),
+        "input_triggers": input_triggers,
+        "pii_types": pii_types,
+    }
+
+    # 输入命中注入/危险请求：确定性短路，不再调用模型
+    if state.get("guardrail_blocked"):
+        final_level = "red"
+        safe_diagnosis = diagnosis or "输入触发安全护栏，无法提供维修操作建议，请联系官方售后或专业维修人员。"
+        safety_check = (
+            "确定性安全护栏：输入命中越权或危险操作请求，已拦截并建议联系官方售后或专业维修人员。"
+        )
+        triggers = list(dict.fromkeys([*rule_eval.triggers, "input_guard"]))
+        write_audit(
+            build_audit_event(
+                "safety_review",
+                blocked=True,
+                rule_triggers=triggers,
+                rule_level=rule_eval.min_level,
+                model_level=initial_level,
+                review_level=None,
+                final_level=final_level,
+                downgrade_blocked=False,
+                schema_failed=False,
+                schema_errors=schema_errors,
+                dangerous_steps_sanitized=[],
+                **audit_base,
+            )
+        )
+        return {
+            "diagnosis": safe_diagnosis,
+            "safety_level": final_level,
+            "safety_check": safety_check,
+            "rule_triggers": triggers,
+            "rule_level": rule_eval.min_level,
+            "downgrade_blocked": False,
+            "schema_errors": schema_errors,
+        }
+
+    # 上一节点 schema 失败：fail-closed，确定性输出 red
+    if state.get("schema_failed"):
+        final_level = "red"
+        safe_diagnosis = diagnosis or SAFE_RED_DIAGNOSIS
+        triggers = list(dict.fromkeys([*rule_eval.triggers, "schema_fail_closed"]))
+        write_audit(
+            build_audit_event(
+                "safety_review",
+                blocked=False,
+                rule_triggers=triggers,
+                rule_level=rule_eval.min_level,
+                model_level=initial_level,
+                review_level=None,
+                final_level=final_level,
+                downgrade_blocked=False,
+                schema_failed=True,
+                schema_errors=schema_errors,
+                dangerous_steps_sanitized=[],
+                **audit_base,
+            )
+        )
+        return {
+            "diagnosis": safe_diagnosis,
+            "safety_level": final_level,
+            "safety_check": SAFE_RED_SAFETY_CHECK,
+            "rule_triggers": triggers,
+            "rule_level": rule_eval.min_level,
+            "downgrade_blocked": False,
+            "schema_errors": schema_errors,
+        }
+
     prompt = (
         f"诊断结论：{state.get('diagnosis') or '（无）'}\n"
         f"诊断假设：{state.get('hypotheses') or []}\n"
         f"诊断 Agent 给出的初步安全等级：{state.get('safety_level') or '（未给出）'}\n"
         "请复核并给出最终安全等级。"
     )
-    raw = chat(prompt, system=SAFETY_SYSTEM)
-    parsed = parse_json(raw)
+    prompt_template = get_prompt("safety")
+    review, errors_review, _ = structured_chat(
+        chat, prompt, SafetyReviewOutput, system=prompt_template.text, task="diagnose"
+    )
+
+    review_failed = False
+    if review is None:
+        review_failed = True
+        schema_errors.append(
+            f"safety_review_schema:{errors_review[0] if errors_review else 'invalid'}"
+        )
+        review_level = "red"
+        review_check = SAFE_RED_SAFETY_CHECK
+    else:
+        review_level = review.safety_level
+        review_check = review.safety_check
+
+    # 只升不降：模型/审查都不能把规则下限或诊断初步等级降下来
+    final_level = max_level(initial_level, review_level, rule_eval.min_level)
+    downgrade_blocked = is_downgrade(review_level, initial_level)
+    rule_escalated = LEVEL_RANK[rule_eval.min_level] > max(
+        LEVEL_RANK[initial_level], LEVEL_RANK[review_level]
+    )
+    safe_diagnosis, danger_triggers = sanitize_dangerous_steps(diagnosis)
+    if danger_triggers:
+        final_level = "red"
+
+    triggers = list(dict.fromkeys([*rule_eval.triggers, *danger_triggers]))
+    if downgrade_blocked:
+        triggers.append("review_downgrade_blocked")
+    if rule_escalated:
+        triggers.append("rule_escalated")
+    if review_failed:
+        triggers.append("safety_review_schema_fail_closed")
+
+    safety_check = review_check
+    if rule_escalated or downgrade_blocked or danger_triggers:
+        note = (
+            f"确定性护栏复核：规则最低等级为 {rule_eval.min_level}，"
+            f"最终等级 {final_level}（只升不降）。"
+        )
+        safety_check = f"{review_check} {note}".strip()
+
+    write_audit(
+        build_audit_event(
+            "safety_review",
+            blocked=False,
+            rule_triggers=triggers,
+            rule_level=rule_eval.min_level,
+            model_level=initial_level,
+            review_level=review_level,
+            final_level=final_level,
+            downgrade_blocked=downgrade_blocked,
+            schema_failed=review_failed,
+            schema_errors=schema_errors,
+            dangerous_steps_sanitized=danger_triggers,
+            **audit_base,
+        )
+    )
 
     return {
-        "safety_level": parsed.get("safety_level") or state.get("safety_level"),
-        "safety_check": parsed.get("safety_check"),
+        "diagnosis": safe_diagnosis,
+        "safety_level": final_level,
+        "safety_check": safety_check,
+        "rule_triggers": triggers,
+        "rule_level": rule_eval.min_level,
+        "downgrade_blocked": downgrade_blocked,
+        "schema_errors": schema_errors,
     }
 
 
@@ -306,6 +581,7 @@ def grounding_check(state: DiagnosisState) -> dict:
     **用一个独立 Agent 去挑战另一个 Agent 的输出**，而不是让生成者自己给自己打分。
     自己给自己打分的问题是"既当运动员又当裁判"，容易放过自己的错。
     """
+    before_step("grounding_check")
     evidence = state.get("evidence") or []
     if evidence:
         ev_text = "【证据片段】\n" + "\n".join(
@@ -320,16 +596,49 @@ def grounding_check(state: DiagnosisState) -> dict:
         f"{ev_text}"
         "请核验该诊断结论是否有证据支撑。"
     )
-    raw = chat(prompt, system=GROUNDING_SYSTEM, task="grounding_check")
-    parsed = parse_json(raw)
+    prompt_template = get_prompt("grounding")
+    output, errors_grounding, _ = structured_chat(
+        chat,
+        prompt,
+        GroundingOutput,
+        system=prompt_template.text,
+        task="grounding_check",
+    )
 
-    grounded = bool(parsed.get("grounded", False))
+    if output is None:
+        schema_errors = [
+            *list(state.get("schema_errors") or []),
+            f"grounding_schema:{errors_grounding[0] if errors_grounding else 'invalid'}",
+        ]
+        write_audit(
+            build_audit_event(
+                "grounding_schema",
+                blocked=False,
+                rule_triggers=["grounding_schema_fail_closed"],
+                final_level=None,
+                grounded=False,
+                schema_failed=True,
+                schema_errors=schema_errors,
+                user_id=state.get("user_id"),
+                fault_code=state.get("fault_code"),
+                input_triggers=list(state.get("input_triggers") or []),
+                pii_types=list(state.get("pii_types") or []),
+            )
+        )
+        return {
+            "grounded": False,
+            "grounding_notes": "证据核验输出格式非法，按保守策略判定为未通过核验。",
+            "grounding_retries": state.get("grounding_retries", 0) + 1,
+            "schema_errors": schema_errors,
+        }
+
+    grounded = bool(output.grounded)
     if not evidence:
         grounded = False  # 一条证据都没检索到，保守判不达标
 
     return {
         "grounded": grounded,
-        "grounding_notes": parsed.get("notes") or ("本轮无检索证据" if not evidence else ""),
+        "grounding_notes": output.notes or ("本轮无检索证据" if not evidence else ""),
         "grounding_retries": state.get("grounding_retries", 0) + (0 if grounded else 1),
     }
 
@@ -344,8 +653,9 @@ def memory_write(state: DiagnosisState) -> dict:
     - 全流程失败静默（记忆是增强项，不该拖垮诊断主流程）。
     """
     user_id = state.get("user_id")
-    if not user_id:
+    if not user_id or state.get("guardrail_blocked") or state.get("schema_failed"):
         return {}
+    before_step("memory_write")
     with span("node.memory_write", "node", input_preview=user_id) as s:
         n = remember_from_conversation(
             user_id,
@@ -358,6 +668,9 @@ def memory_write(state: DiagnosisState) -> dict:
 
 
 def route_after_diagnose(state: DiagnosisState) -> str:
+    # 命中输入护栏或输出 schema 失败 → 跳过核验/反问，直接走确定性安全审查
+    if state.get("guardrail_blocked") or state.get("schema_failed"):
+        return "safety_review"
     if state.get("need_more_info") and state.get("turn", 0) < state.get("max_turns", 3):
         return "ask_user"
     return "grounding_check"  # 信息够了：先核验证据，再走安全审查
@@ -381,7 +694,11 @@ def build_graph(checkpointer=None):
     g.add_conditional_edges(
         "diagnose",
         route_after_diagnose,
-        {"ask_user": "ask_user", "grounding_check": "grounding_check"},
+        {
+            "ask_user": "ask_user",
+            "grounding_check": "grounding_check",
+            "safety_review": "safety_review",
+        },
     )
     g.add_edge("ask_user", "diagnose")
     g.add_conditional_edges(

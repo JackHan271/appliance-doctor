@@ -1,0 +1,18 @@
+{
+  "fixture_version": 1,
+  "kind": "llm",
+  "label": "diagnose",
+  "created_at": "2026-12-16",
+  "source": "handcrafted-offline-p0-b06: contract-derived fixture (not a live model recording); scenario=海尔冰箱 E1 red 单轮完整诊断",
+  "request": {
+    "task": "diagnose",
+    "model": "deepseek-chat",
+    "temperature": 0.0,
+    "system_sha256": "b63701d14acd81879cb730f74dbe722bab833338be2e0bfcc237152856a8088b",
+    "prompt_sha256": "90638ea13bb8dfc144483c92f7c492217538b488863e5889ee4f457f18af98f2",
+    "prompt_preview": "【品牌】海尔\n【品类】冰箱（refrigerator）\n【症状描述】冷藏室不制冷，屏幕显示 E1\n故障码 E1 查表结果：冷藏室传感器短路或断路；参考安全等级 red。\n请按多轮诊断规则，判断信息是否足够，给出诊断或追问。"
+  },
+  "response": "{\"hypotheses\": [\"冷藏室温度传感器故障\"], \"need_more_info\": false, \"question\": \"\", \"diagnosis\": \"冷藏室传感器故障（E1），可能涉及传感器或线路，建议联系官方售后检修。\", \"safety_level\": \"red\"}",
+  "prompt_tokens": 27,
+  "completion_tokens": 36
+}

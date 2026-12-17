@@ -3,12 +3,22 @@
 选型由环境变量 EMBEDDING_PROVIDER 决定，业务代码只调用 embed_texts()，
 换模型不改业务代码（可配置抽象）。
 """
+from . import offline
 from .config import settings
 
 _bge_model = None
 
 
 def embed_texts(texts: list[str]) -> list[list[float]]:
+    """按 EMBEDDING_MODE 分派：live（默认）/ mock / replay。"""
+    if not texts:
+        return []
+    mode = offline.embedding_mode()
+    if mode == "mock":
+        return [offline.mock_embedding_vector(t, settings.embedding_dim) for t in texts]
+    if mode == "replay":
+        key = offline.embedding_fixture_key(texts)
+        return offline.replay_embeddings(key, expected_count=len(texts))
     provider = settings.embedding_provider
     if provider == "bge":
         return _embed_bge(texts)

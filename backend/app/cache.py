@@ -8,6 +8,15 @@
 - 默认进程内 LRU + TTL；配置了 REDIS_URL 则自动切换 Redis，多进程 / 多实例共享。
 - Redis 不可用时**静默回退**到内存缓存，绝不让缓存成为故障点。
 
+【命名空间隔离】
+RedisSaver 与本缓存共用同一个 REDIS_URL（db 0）。checkpoint 是会话状态，
+绝不能被缓存清理误删，因此 Redis 里的缓存键统一加 `cache:` 前缀：
+  - 写：`cache:<逻辑键>`（如 `cache:llm:<sha>`、`cache:rag:<sha>`）
+  - 失效：只删 `cache:<namespace>:*`
+  - 全清：只删 `cache:*`
+任何情况下都不调用 Redis 全库 clear/FLUSHDB。旧版未加前缀的缓存键不再读取，
+它们会按自身 TTL 自然过期，不会被当作 checkpoint 误删。
+
 用法：
     key = cache.make_key(model, system, prompt, temperature)
     if (hit := cache.get(key)) is not None: ...
@@ -20,9 +29,13 @@ import json
 import threading
 import time
 from collections import OrderedDict
-from typing import Optional
+from typing import Any, Optional
 
 from .config import settings
+
+# Redis 中缓存键的统一前缀；与 RedisSaver 的 checkpoint / 其他组件隔离
+CACHE_KEY_PREFIX = "cache:"
+_SCAN_COUNT = 500
 
 
 class _MemoryCache:
@@ -54,6 +67,12 @@ class _MemoryCache:
             while len(self._d) > self.maxsize:
                 self._d.popitem(last=False)
 
+    def clear_namespace(self, prefix: str) -> None:
+        """只删除指定前缀的键（prefix 形如 `rag:`）。"""
+        with self._lock:
+            for key in [k for k in self._d if k.startswith(prefix)]:
+                self._d.pop(key, None)
+
     def clear(self) -> None:
         with self._lock:
             self._d.clear()
@@ -80,7 +99,12 @@ def _redis_client():
     try:
         import redis  # 可选依赖
 
-        client = redis.from_url(settings.redis_url, decode_responses=True)
+        client = redis.from_url(
+            settings.redis_url,
+            decode_responses=True,
+            socket_connect_timeout=0.5,
+            socket_timeout=0.5,
+        )
         client.ping()
         _redis = client
     except Exception:
@@ -96,6 +120,31 @@ def _backend():
     if _memory is None:
         _memory = _MemoryCache(maxsize=settings.cache_maxsize, ttl=settings.cache_ttl)
     return _memory
+
+
+def _is_redis(backend: Any) -> bool:
+    return not isinstance(backend, _MemoryCache)
+
+
+def _redis_key(key: str) -> str:
+    """给逻辑缓存键加统一前缀；已带前缀的键不重复添加。"""
+    if key.startswith(CACHE_KEY_PREFIX):
+        return key
+    return f"{CACHE_KEY_PREFIX}{key}"
+
+
+def _delete_redis_keys(client, match: str) -> int:
+    """用 SCAN 分批删除匹配的缓存键，绝不调用全库 clear/FLUSHDB。"""
+    deleted = 0
+    batch: list[str] = []
+    for key in client.scan_iter(match=match, count=_SCAN_COUNT):
+        batch.append(key)
+        if len(batch) >= _SCAN_COUNT:
+            deleted += client.delete(*batch)
+            batch.clear()
+    if batch:
+        deleted += client.delete(*batch)
+    return deleted
 
 
 def make_key(model: str, system: str | None, prompt: str, temperature: float) -> str:
@@ -132,13 +181,20 @@ def set_json(key: str, value) -> None:
 
 
 def invalidate(namespace: str) -> None:
-    """清空某个命名空间的缓存。
+    """只清空某个命名空间的缓存（如 `rag` 只删 `cache:rag:*`）。
 
-    当前实现对整个缓存做 clear（内存后端简单有效）；接 Redis 时若需要
-    精细失效，可改成按前缀扫描删除。
+    不会影响其它命名空间（如 llm 缓存）以及 Redis 中 RedisSaver 的 checkpoint。
     """
-    if namespace:
-        clear()
+    if not namespace:
+        return
+    try:
+        backend = _backend()
+        if _is_redis(backend):
+            _delete_redis_keys(backend, f"{CACHE_KEY_PREFIX}{namespace}:*")
+        else:
+            backend.clear_namespace(f"{namespace}:")
+    except Exception:
+        pass
 
 
 def get(key: str) -> Optional[str]:
@@ -149,7 +205,9 @@ def get(key: str) -> Optional[str]:
     if not settings.cache_enabled:
         return None
     try:
-        val = _backend().get(key)
+        backend = _backend()
+        lookup_key = _redis_key(key) if _is_redis(backend) else key
+        val = backend.get(lookup_key)
     except Exception:
         val = None
     if val:
@@ -163,28 +221,46 @@ def set(key: str, value: str) -> None:  # noqa: A001 - 与 dict 语义一致，�
     if not settings.cache_enabled:
         return
     try:
-        b = _backend()
-        if hasattr(b, "setex"):           # Redis
-            b.setex(key, settings.cache_ttl, value)
-        else:                             # 内存
-            b.set(key, value)
+        backend = _backend()
+        if _is_redis(backend):
+            backend.setex(_redis_key(key), settings.cache_ttl, value)
+        else:
+            backend.set(key, value)
     except Exception:
         pass                              # 缓存写入失败不影响主流程
 
 
 def stats() -> dict:
     total = _stats["hit"] + _stats["miss"]
+    redis_client = _redis_client()
+    if redis_client is not None:
+        backend_name = "redis"
+        try:
+            size = sum(
+                1
+                for _ in redis_client.scan_iter(match=f"{CACHE_KEY_PREFIX}*", count=_SCAN_COUNT)
+            )
+        except Exception:
+            size = 0
+    else:
+        backend_name = "memory"
+        size = len(_memory) if _memory is not None else 0
     return {
         **_stats,
         "hit_rate": round(_stats["hit"] / total, 3) if total else 0.0,
-        "backend": "redis" if _redis_client() is not None else "memory",
-        "size": len(_memory) if _memory else 0,
+        "backend": backend_name,
+        "size": size,
     }
 
 
 def clear() -> None:
+    """只清空缓存命名空间（Redis 为 `cache:*`），不影响 checkpoint。"""
     try:
-        _backend().clear()
+        backend = _backend()
+        if _is_redis(backend):
+            _delete_redis_keys(backend, f"{CACHE_KEY_PREFIX}*")
+        else:
+            backend.clear()
     except Exception:
         pass
     _stats.update(hit=0, miss=0)

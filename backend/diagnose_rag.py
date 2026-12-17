@@ -94,8 +94,8 @@ def main() -> None:
     ]
     for label, q in queries:
         obs.start_trace()
-        out = step("6", f"完整 retrieve() · {label}（query = {q!r}）",
-                   lambda qq=q: retrieve(qq, top_k=3))
+        step("6", f"完整 retrieve() · {label}（query = {q!r}）",
+             lambda qq=q: retrieve(qq, top_k=3))
         trace = obs.finish_trace()
         if trace:
             for sp in trace.get("spans", []):
