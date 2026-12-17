@@ -15,6 +15,7 @@ from ..cost import cost_of_trace
 from ..graph import diagnosis as dg
 from ..media.images import sanitize_image_payload
 from ..runtime import RunContext, activate_run
+from ..tools.fault_code import extract_fault_code
 
 INITIAL_FIELDS = (
     "brand",
@@ -31,8 +32,32 @@ INITIAL_FIELDS = (
 _INITIAL_FIELDS = INITIAL_FIELDS
 
 
+def enrich_fault_code(payload: dict) -> dict:
+    """未显式提供 fault_code 时，从症状文本中确定性提取已知故障码。
+
+    不修改调用方传入的 dict；已有 fault_code 时保持原值（不覆盖显式输入）。
+    """
+    data = dict(payload)
+    existing = str(data.get("fault_code") or "").strip()
+    if existing:
+        data["fault_code"] = existing
+        return data
+    symptom = str(data.get("symptom") or "")
+    if not symptom:
+        return data
+    code = extract_fault_code(
+        str(data.get("brand") or ""),
+        str(data.get("category") or "refrigerator"),
+        symptom,
+    )
+    if code:
+        data["fault_code"] = code
+    return data
+
+
 def build_initial_state(payload: dict) -> dict:
     """把首轮请求 payload 转成诊断图初始 state（同步与 SSE 共用）。"""
+    payload = enrich_fault_code(payload)
     initial = {k: payload.get(k) for k in INITIAL_FIELDS if payload.get(k) is not None}
     initial.update(
         turn=0,
@@ -127,7 +152,7 @@ def run_diagnosis(
     P1-B01：每次运行创建 RunContext，预算/超时/取消在节点、工具与 LLM 调用处强制执行。
     P1-B09：若含图片则确保先经过统一校验/净化（已由路由净化的请求不会重复压缩）。
     """
-    payload = sanitize_image_payload(payload)
+    payload = enrich_fault_code(sanitize_image_payload(payload))
     thread_id = payload.get("thread_id") or str(uuid4())
     answer = payload.get("answer")
     config = {"configurable": {"thread_id": thread_id}}

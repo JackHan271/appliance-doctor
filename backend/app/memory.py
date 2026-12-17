@@ -121,8 +121,23 @@ def _parse_memory_payload(raw: str) -> tuple[list[Any], list[str]]:
                 except json.JSONDecodeError:
                     continue
     if isinstance(payload, dict):
-        raw_items = payload.get("items")
-        items_raw = raw_items if isinstance(raw_items, list) else []
+        raw_items = None
+        # 兼容模型返回的常见包法（items 为主；content 等用于兼容部分模型在
+        # JSON Object 模式下把数组再包一层对象的行为）
+        for key in ("items", "content", "data", "results", "memories"):
+            value = payload.get(key)
+            if isinstance(value, list):
+                raw_items = value
+                break
+        if isinstance(raw_items, list):
+            items_raw = raw_items
+        elif "key" in payload and "value" in payload:
+            # 兼容模型返回单条扁平对象（可能带 {"type": "json_object", ...} 多余字段，
+            # 由 MemoryItem extra=ignore 过滤）
+            items_raw = [payload]
+        else:
+            lists = [value for value in payload.values() if isinstance(value, list)]
+            items_raw = lists[0] if len(lists) == 1 else []
     elif isinstance(payload, list):
         items_raw = payload
     else:
@@ -146,7 +161,6 @@ def extract_memories(conversation_text: str) -> list[dict]:
             safe_text,
             system=prompt_template.text,
             task="summarize",
-            json_mode=True,
         )
         items_raw, _ = _parse_memory_payload(raw)
         items: list[dict] = []

@@ -656,10 +656,21 @@ def memory_write(state: DiagnosisState) -> dict:
     if not user_id or state.get("guardrail_blocked") or state.get("schema_failed"):
         return {}
     before_step("memory_write")
+    # 把品牌/型号一起带入抽取上下文：前端只传症状文本时，若症状未重复品牌，
+    # 真实 LLM 无法仅凭“不制冷”可靠抽取“品牌/型号”等长期记忆。
+    symptom_context = " ".join(
+        part
+        for part in (
+            str(state.get("brand") or "").strip(),
+            str(state.get("model") or "").strip(),
+            str(state.get("symptom") or "").strip(),
+        )
+        if part
+    )
     with span("node.memory_write", "node", input_preview=user_id) as s:
         n = remember_from_conversation(
             user_id,
-            state.get("symptom", ""),
+            symptom_context,
             state.get("diagnosis") or "",
             state.get("history") or [],
         )

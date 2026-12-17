@@ -13,7 +13,12 @@ const CATEGORY: Record<string, CategoryStyle> = {
   conclusion: { label: '结论', cls: 'bg-safe-green-bg text-safe-green' },
 }
 
-export default function MemoryPanel() {
+interface MemoryPanelProps {
+  /** 诊断完成等外部事件后递增，用于重新拉取长期记忆。 */
+  refreshToken?: number
+}
+
+export default function MemoryPanel({ refreshToken = 0 }: MemoryPanelProps) {
   const [items, setItems] = useState<MemoryItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -34,7 +39,7 @@ export default function MemoryPanel() {
 
   useEffect(() => {
     void load()
-  }, [])
+  }, [refreshToken])
 
   const removeOne = async (key: string) => {
     if (!window.confirm(`确定删除这条长期记忆（${key}）吗？`)) return

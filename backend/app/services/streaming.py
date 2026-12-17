@@ -31,7 +31,12 @@ from ..core.request_context import get_request_id, new_request_id
 from ..graph import diagnosis as dg
 from ..media.images import sanitize_image_payload
 from ..runtime import RunContext, activate_run
-from .diagnosis import build_clarification_response, build_diagnose_response, build_initial_state
+from .diagnosis import (
+    build_clarification_response,
+    build_diagnose_response,
+    build_initial_state,
+    enrich_fault_code,
+)
 
 logger = logging.getLogger("app.streaming")
 
@@ -131,7 +136,7 @@ async def _core_stream_events(
     cancel_check: Callable[[], bool] | None = None,
 ) -> AsyncIterator[tuple[str, dict]]:
     """核心事件流：yield (event_type, data)，不含 SSE 编码/心跳。"""
-    payload = sanitize_image_payload(payload)
+    payload = enrich_fault_code(sanitize_image_payload(payload))
     thread_id = payload.get("thread_id") or str(uuid4())
     answer = payload.get("answer")
     config = {"configurable": {"thread_id": thread_id}}

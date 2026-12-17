@@ -235,7 +235,9 @@ def test_memory_extraction_validates_items_filters_invalid_and_records(
         {"key": "品牌", "value": "海尔", "category": "fact"},
         {"key": "偏好", "value": "不想拆机", "category": "preference"},
     ]
-    assert calls[0]["json_mode"] is True
+    # 记忆抽取的 Prompt 要求 JSON 数组，不能强制 json_object 模式（否则真实
+    # DeepSeek 会把数组包成对象）；仍由 MemoryItem Schema 校验兜底。
+    assert calls[0].get("json_mode", False) is False
     assert data is not None
     span = next(s for s in data["spans"] if s["name"] == "memory.extract")
     assert span["meta"]["extracted"] == 2

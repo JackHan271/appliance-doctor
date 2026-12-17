@@ -26,6 +26,7 @@ export default function App() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [actionError, setActionError] = useState('')
+  const [memoryRefreshToken, setMemoryRefreshToken] = useState(0)
 
   // 启动时从后端拉取数据（失败时展示可见错误与重试）
   const loadData = useCallback(async () => {
@@ -81,6 +82,8 @@ export default function App() {
 
   const addHistory = async (data: HistoryInput) => {
     setActionError('')
+    // 诊断结束时 memory_write 可能已写入/更新长期记忆，触发面板刷新
+    setMemoryRefreshToken((n) => n + 1)
     try {
       const h = await createHistory(data)
       setHistory((prev) => [h, ...prev])
@@ -131,7 +134,7 @@ export default function App() {
             onDelete={removeAppliance}
           />
           <HistoryList history={history} onDelete={removeHistory} />
-          <MemoryPanel />
+          <MemoryPanel refreshToken={memoryRefreshToken} />
           <SafetyManual />
         </aside>
         <Chat

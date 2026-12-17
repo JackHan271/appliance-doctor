@@ -58,6 +58,12 @@ pip install -r requirements.txt
 
 再把 DeepSeek key 与数据库连接串填进 `backend/.env`，模板见 `backend/.env.example`。
 
+需要运行测试 / ruff / mypy 时，再安装开发依赖（含离线测试所需的 `fakeredis`）：
+
+```powershell
+pip install -r requirements-dev.txt
+```
+
 ## 快速开始（一键离线 Demo，最终交付物）
 
 无需 API key、无需启动 PostgreSQL / Redis / Milvus / Docker，只需后端虚拟环境已装好依赖：
@@ -191,7 +197,7 @@ curl.exe -N -X POST http://127.0.0.1:8000/api/diagnose/stream `
 ## Prompt 版本、结构化输出与工具网关（P1-B04）
 
 - **Prompt 版本化（PromptOps）**：`backend/app/prompts/` 注册表管理 `diagnosis` / `safety` / `grounding` / `memory_extract` 四个 Prompt；`v1` 为冻结基线（与离线 replay fixtures 逐字兼容），`v2` 用于演示切换与回滚。通过 `PROMPT_VERSION=v1|v2`（默认 `v1`）切换，未知版本明确报错；切回 `v1` 即回滚。生效版本/集合哈希写入自研 trace（`trace.prompt_version` / `trace.prompt_hash`）与评估报告 `meta.versions`；离线 fixture key 依赖 Prompt 文本，改动 v1 文本必须重录 fixture 并提升版本。
-- **结构化输出**：诊断、证据核验、安全审查与记忆抽取统一走 Pydantic Schema；live DeepSeek/OpenAI 兼容调用会带 `response_format={"type":"json_object"}`（Anthropic 走 prompt + 校验；mock/replay 协议与 fixture 不变）。首次校验失败时仅在失败分支追加一次“格式修复”提示重试（`LLM_STRUCTURED_REPAIR_ATTEMPTS`，默认 `1`），修复仍失败按 B07 的 fail-closed 语义处理；记忆抽取非法项过滤并写入 trace meta（`extracted` / `invalid_items`）。
+- **结构化输出**：诊断、证据核验、安全审查与记忆抽取统一走 Pydantic Schema；诊断/核验/安全审查的 live DeepSeek/OpenAI 兼容调用会带 `response_format={"type":"json_object"}`（Anthropic 走 prompt + 校验；mock/replay 协议与 fixture 不变）。**记忆抽取输出为 JSON 数组，不强制 `json_object` 模式**（避免模型把数组再包成对象），解析器兼容数组、`{"items":[...]}` 与常见单层对象包装并逐条校验。首次校验失败时仅在失败分支追加一次“格式修复”提示重试（`LLM_STRUCTURED_REPAIR_ATTEMPTS`，默认 `1`），修复仍失败按 B07 的 fail-closed 语义处理；记忆抽取非法项过滤并写入 trace meta（`extracted` / `invalid_items`）。
 - **统一工具网关 / MCP 接入**：`backend/app/tools/gateway.py` 统一注册工具（`fault_code` / `rag_retrieve` / `safety_manual` / `nameplate` / `symptom`）并提供 Pydantic 入参/出参校验、超时、只读/幂等工具瞬态重试、独立 JSONL 工具审计（`TOOL_AUDIT_LOG_PATH`，不含参数原文/base64/PII）与 `execute_tool` span（`tool.lookup_fault_code` / `tool.rag_retrieve`）。诊断图的故障码查表与 RAG 检索不再直连实现，而是经网关调用；确定性查表仍由代码触发，不交给模型自由决定。MCP Server 工具处理器与网关共用同一实现（新增 `rag_retrieve`，共 5 Tools；原 4 Tools/3 Resources/2 Prompts 保持兼容）。
 - **真实 MCP 客户端路径**：`TOOL_TRANSPORT=local`（默认，同进程低延迟）或 `mcp_stdio`（`backend/app/tools/mcp_client.py` 用 MCP SDK stdio 客户端启动 `python -m app.mcp_server` 调工具，验证与本地网关一致）。`TOOL_TIMEOUT_SECONDS` / `TOOL_MAX_RETRIES` / `TOOL_RETRY_BACKOFF_SECONDS` 可调。
 - **评估门禁**：`eval/gate.py --compare` 默认要求候选报告记录 `prompt_version`；候选与基线版本或 `prompt_hash` 不同则门禁失败，必须显式 `--allow-prompt-change` 才允许发布新提示词版本（旧版双方均无版本字段的摘要报告兼容跳过）。
