@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any, cast
 
 from sqlalchemy.orm import Session
 
@@ -19,7 +20,7 @@ def list_memories(
     """按更新时间倒序列出用户记忆；cutoff 非空时过滤掉早于 cutoff 的过期项。"""
     query = db.query(UserMemory).filter(UserMemory.user_id == user_id)
     if cutoff is not None:
-        query = query.filter(UserMemory.updated_at >= cutoff)
+        query = query.filter(cast(Any, UserMemory.updated_at >= cutoff))
     query = query.order_by(UserMemory.updated_at.desc(), UserMemory.id.desc())
     if offset:
         query = query.offset(offset)
@@ -86,7 +87,7 @@ def delete_expired(
     db: Session, cutoff: datetime, *, user_id: str | None = None
 ) -> int:
     """删除 updated_at 早于 cutoff 的记忆；user_id 为空时清理全部用户。"""
-    query = db.query(UserMemory).filter(UserMemory.updated_at < cutoff)
+    query = db.query(UserMemory).filter(cast(Any, UserMemory.updated_at < cutoff))
     if user_id is not None:
         query = query.filter(UserMemory.user_id == user_id)
     deleted = query.delete(synchronize_session=False)

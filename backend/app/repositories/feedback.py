@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -81,7 +82,7 @@ def count_bad_cases(db: Session, *, status: str | None = None) -> int:
 
 
 def count_bad_cases_by_status(db: Session) -> dict[str, int]:
-    rows = (
+    rows: Any = (
         db.query(BadCaseCandidate.status, func.count(BadCaseCandidate.id))
         .group_by(BadCaseCandidate.status)
         .all()
