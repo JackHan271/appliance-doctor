@@ -95,6 +95,62 @@ def build_fault_code_chunks() -> list[str]:
     return [d["text"] for d in build_fault_code_docs()]
 
 
+# ---------------- 语料三：内置公开知识（原创整理，随仓库分发） ----------------
+def build_knowledge_docs() -> list[dict]:
+    """读取 data/knowledge/*.json 的公开知识条目，转为 manual 源文档。
+
+    这些条目是项目原创中文整理（事实来源为 CDC / ENERGY STAR 等公开资料与
+    项目自身安全规范），不包含受版权保护的厂商说明书原文；即使使用
+    ``--no-manuals`` 也会入库，用于在无手册 PDF 时扩展 RAG 覆盖范围。
+    """
+    knowledge_dir = settings.data_dir / "knowledge"
+    if not knowledge_dir.exists():
+        return []
+    docs: list[dict] = []
+    for path in sorted(knowledge_dir.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        items = data.get("items") if isinstance(data, dict) else data
+        if not isinstance(items, list):
+            continue
+        for index, item in enumerate(items):
+            if not isinstance(item, dict):
+                continue
+            text = str(item.get("text") or "").strip()
+            if not text:
+                continue
+            title = str(item.get("title") or "").strip()
+            item_id = str(item.get("id") or f"{path.stem}_{index + 1}").strip()
+            urls = item.get("source_urls")
+            if not urls and item.get("source_url"):
+                urls = [item.get("source_url")]
+            urls = [str(u) for u in (urls or []) if u]
+            source_title = str(item.get("source_title") or "").strip()
+            source_license = str(item.get("source_license") or "").strip()
+            attribution_parts: list[str] = []
+            if source_title:
+                attribution_parts.append(f"来源：{source_title}")
+            if urls:
+                attribution_parts.append("链接：" + " ".join(urls))
+            if source_license:
+                attribution_parts.append(f"来源许可：{source_license}")
+            body = f"{title}：{text}" if title else text
+            if attribution_parts:
+                body += "（" + "；".join(attribution_parts) + "）"
+            docs.append(
+                {
+                    "text": body,
+                    "doc_id": f"knowledge:{item_id}",
+                    "source": "manual",
+                    "title": f"[公开知识] {title}" if title else f"[公开知识] {item_id}",
+                    "page": None,
+                }
+            )
+    return docs
+
+
 # ---------------- 语料二：手册文本（仅中文） ----------------
 def extract_pdf_text(pdf_path) -> str:
     from pypdf import PdfReader
@@ -409,12 +465,16 @@ def build_versioned_index(
 
 
 def collect_docs(include_manuals: bool = True) -> tuple[dict[str, list[dict]], dict[str, Any]]:
-    """构建故障码/手册分块（不写向量），返回 ({source: docs}, manual_stats)。"""
+    """构建故障码/公开知识/手册分块（不写向量），返回 ({source: docs}, manual_stats)。"""
     fault_docs = build_fault_code_docs()
-    manual_docs: list[dict] = []
-    manual_stats: dict[str, Any] = {"files": [], "skipped_non_cjk": 0}
+    knowledge_docs = build_knowledge_docs()
+    manual_docs: list[dict] = list(knowledge_docs)
+    manual_stats: dict[str, Any] = {"files": [], "skipped_non_cjk": 0, "knowledge": len(knowledge_docs)}
     if include_manuals:
-        manual_docs, manual_stats = build_manual_docs()
+        pdf_docs, pdf_stats = build_manual_docs()
+        manual_docs.extend(pdf_docs)
+        manual_stats["files"] = pdf_stats.get("files", [])
+        manual_stats["skipped_non_cjk"] = pdf_stats.get("skipped_non_cjk", 0)
     docs_by_source: dict[str, list[dict]] = {}
     if fault_docs:
         docs_by_source["fault_code"] = fault_docs
@@ -448,17 +508,20 @@ def _print_corpus_plan(include_manuals: bool) -> dict[str, list[dict]]:
     print("构建语料")
     print("=" * 56)
     fault_docs = build_fault_code_docs()
+    knowledge_docs = build_knowledge_docs()
     print(f"故障码知识：{len(fault_docs)} 条")
-    manual_docs: list[dict] = []
+    print(f"内置公开知识（原创整理，随仓库分发）：{len(knowledge_docs)} 条")
+    manual_docs: list[dict] = list(knowledge_docs)
     if not include_manuals:
-        print("手册文本：已跳过（--no-manuals）")
+        print("手册文本：已跳过（--no-manuals；内置公开知识仍会入库）")
     else:
         print("手册文本：")
-        manual_docs, stats = build_manual_docs()
+        pdf_docs, stats = build_manual_docs()
+        manual_docs.extend(pdf_docs)
         for f in stats["files"]:
             print(f"  {f['name']}: 切出 {f['chunks']} 段，"
                   f"保留 {f['kept']} 段，丢弃 {f['dropped']} 段（非中文）")
-        print(f"  合计保留：{len(manual_docs)} 条，丢弃非中文：{stats['skipped_non_cjk']} 条")
+        print(f"  合计保留：{len(pdf_docs)} 条，丢弃非中文：{stats['skipped_non_cjk']} 条")
     docs_by_source: dict[str, list[dict]] = {}
     if fault_docs:
         docs_by_source["fault_code"] = fault_docs

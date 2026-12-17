@@ -122,6 +122,8 @@ python ingest.py --promote <version> --force   # 首次本地演示显式晋升�
 
 浏览器打开 http://localhost:5173。完整 CLI（增量入库、评估门禁、回滚）见 [docs/09-知识库与索引运维.md](docs/09-知识库与索引运维.md)。
 
+> 语料说明：`data/knowledge/` 内置 16 条原创整理、带公开来源与许可说明的冰箱使用/维护/安全知识（CC0-1.0，事实来源为 CDC、ENERGY STAR 等公开资料与项目安全规范）；即使使用 `python ingest.py --no-manuals`（如 Docker 演示）也会自动入库，无需手册 PDF 即可扩展 RAG 覆盖。完整来源、合规边界与 RAG 扩充方法见 [docs/12-RAG知识库扩充方案与来源记录.md](docs/12-RAG知识库扩充方案与来源记录.md)。
+
 ## 排查
 
 - `python check_services.py` - 检查向量库与后端端口是否在监听
@@ -250,6 +252,7 @@ curl.exe -N -X POST http://127.0.0.1:8000/api/diagnose/stream `
 
 ## 知识库与索引运维（P1-B10）
 
+- **内置公开知识库（2026-12-17 扩充）**：`data/knowledge/refrigerator_open_knowledge.json` 含 16 条原创中文知识（安全温度、停电食品安全、门封/盘管/摆放/除霜、异味/积水/噪音、故障码型号差异、高风险部件红线等），采用 CC0-1.0 原创整理，逐条记录公开来源 URL 与许可；不包含受版权保护的说明书原文。`ingest.py` 会将其写入 `manual` 知识库（即使 `--no-manuals`），manifest 同步记录文件哈希与许可；完整来源与 RAG 扩充方法见 [docs/12-RAG知识库扩充方案与来源记录.md](docs/12-RAG知识库扩充方案与来源记录.md)。
 - **语料 manifest**：`data/corpus_manifest.json`（`CORPUS_MANIFEST_PATH` 可覆盖）记录 `corpus_version`、源文件 SHA-256/字节数/来源/许可、分块 `doc_id`/内容哈希；`python ingest.py --manifest-only` 生成，`--check-manifest` 校验（篡改/缺失返回非零退出码）。
 - **增量入库**：`python ingest.py --incremental` 对比上一份 manifest，未变化分块不重新 embedding/写入；仅处理 added/updated/removed；重复运行幂等。
 - **蓝绿索引版本**：`python ingest.py` 把新语料写入新的版本化 collection（`fault_codes__v<corpus_version>` / `manual_chunks__v<corpus_version>`），不 drop/不影响当前 active；状态文件 `data/index_state.json`（原子替换 + Redis 专用键 `index:state` 镜像）；无 active 指针时继续兼容旧 collection 名。

@@ -5,6 +5,7 @@
 ## 结构
 
 - `fault_codes/`：品牌故障码表（JSON）
+- `knowledge/`：内置公开知识库（原创中文整理 + 公开来源/许可记录，随仓库分发；`ingest.py --no-manuals` 也会入库）
 - `models/`：型号种子数据（JSON）
 - `manuals/`：手册 RAG 语料（采集脚本 + `raw/` 下载目录）
 

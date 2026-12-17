@@ -425,6 +425,18 @@ def build_manifest(
                 )
             )
 
+    knowledge_dir = root / "knowledge"
+    if knowledge_dir.exists():
+        for path in sorted(knowledge_dir.glob("*.json")):
+            files.append(
+                _file_entry(
+                    path,
+                    root,
+                    source="内置公开知识库（原创整理 + 公开来源）",
+                    license_note="中文原创整理 CC0-1.0；事实来源与许可见 data/knowledge/README.md；随仓库分发",
+                )
+            )
+
     documents = normalize_documents(docs_by_source)
     by_source: dict[str, int] = {}
     for doc in documents:

@@ -1,0 +1,190 @@
+{
+  "id": "refrigerator_open_knowledge",
+  "version": "2026-12-17.v1",
+  "title": "冰箱使用安全与维护公开知识（中文原创整理）",
+  "description": "由本项目原创整理的中文知识条目，事实依据为 CDC、ENERGY STAR 等公开资料及项目自身安全规范；不包含任何受版权保护的说明书原文。",
+  "content_license": "CC0-1.0（本项目原创中文整理）；引用的事实来源见各条目 source_license",
+  "retrieved_at": "2026-12-17",
+  "items": [
+    {
+      "id": "temperature_01",
+      "title": "冰箱与冷冻室建议温度",
+      "category": "temperature",
+      "safety_level": "green",
+      "text": "冰箱冷藏室温度应保持在 40°F（约 4°C）或以下，日常可设在 35–38°F（约 2–3°C）；冷冻室应保持在 0°F（约 -18°C）或以下。温度可以通过控制面板调节，不需要拆机；若调温后仍达不到设定温度或反复报警，建议联系官方售后检测。",
+      "source_title": "CDC - Keep Food Safe After a Disaster or Emergency；ENERGY STAR - Refrigerators",
+      "source_urls": [
+        "https://www.cdc.gov/food-safety/foods/keep-food-safe-after-emergency.html",
+        "https://www.energystar.gov/products/refrigerators"
+      ],
+      "source_license": "U.S. Government work / public domain（CDC）；ENERGY STAR 公开资料"
+    },
+    {
+      "id": "outage_01",
+      "title": "停电时冰箱与冷冻室的保温时间",
+      "category": "food_safety",
+      "safety_level": "green",
+      "text": "停电后应尽量保持冰箱和冷冻室门关闭：冷藏室通常可安全保温约 4 小时；装满的冷冻室约 48 小时，半满的冷冻室约 24 小时。建议在冷藏室和冷冻室各放一个温度计，便于判断食物是否安全。",
+      "source_title": "CDC - Keep Food Safe After a Disaster or Emergency",
+      "source_urls": [
+        "https://www.cdc.gov/food-safety/foods/keep-food-safe-after-emergency.html"
+      ],
+      "source_license": "U.S. Government work / public domain（CDC）"
+    },
+    {
+      "id": "outage_02",
+      "title": "停电超过安全时间后的食物处理",
+      "category": "food_safety",
+      "safety_level": "green",
+      "text": "停电超过 4 小时且没有冷藏箱、冰袋等冷源时，冷藏的易腐食物应丢弃；食物出现异常气味、颜色或质地，或温度计显示高于 40°F（约 4°C）时应丢弃。解冻的冷冻食品如果仍带有冰晶或温度不高于 40°F，可以重新冷冻或烹饪；不要靠品尝判断食物是否安全，拿不准就丢掉。",
+      "source_title": "CDC - Keep Food Safe After a Disaster or Emergency",
+      "source_urls": [
+        "https://www.cdc.gov/food-safety/foods/keep-food-safe-after-emergency.html"
+      ],
+      "source_license": "U.S. Government work / public domain（CDC）"
+    },
+    {
+      "id": "outage_03",
+      "title": "停电前的简单准备",
+      "category": "food_safety",
+      "safety_level": "green",
+      "text": "为减少停电损失，可以提前在冰箱和冷冻室放置温度计，冷冻一些水或凝胶冰袋，并准备保温箱、冰袋或干冰；停电期间减少开门次数，超过 4 小时可把易腐食物移到有冰袋或冰块的保温箱中。",
+      "source_title": "CDC - Keep Food Safe After a Disaster or Emergency",
+      "source_urls": [
+        "https://www.cdc.gov/food-safety/foods/keep-food-safe-after-emergency.html"
+      ],
+      "source_license": "U.S. Government work / public domain（CDC）"
+    },
+    {
+      "id": "door_seal_01",
+      "title": "门封条密封性检查",
+      "category": "maintenance",
+      "safety_level": "green",
+      "text": "检查冰箱门封条是否密封：可把一张纸或纸币夹在门缝中关门，若很容易抽出，说明门封可能不严。先清洁门封和门框、确认门体没有被物品顶住；门封老化变形或清洁后仍不严，可联系官方售后更换。平时应尽量减少开门时间。",
+      "source_title": "ENERGY STAR - Refrigerators；本项目补充整理",
+      "source_urls": [
+        "https://www.energystar.gov/products/refrigerators"
+      ],
+      "source_license": "ENERGY STAR 公开资料；中文原创整理 CC0-1.0"
+    },
+    {
+      "id": "door_seal_02",
+      "title": "门封条清洁与保养",
+      "category": "maintenance",
+      "safety_level": "green",
+      "text": "清洁门封条前先断电，用软布蘸中性清洁剂或温水擦拭门封褶皱并擦干，避免使用强腐蚀性清洁剂或尖锐工具刮擦，防止门封老化、开裂。若门封发霉或变形严重，建议联系官方售后更换，不要强行拆门。",
+      "source_title": "本项目原创整理（通用家电清洁保养）",
+      "source_urls": [],
+      "source_license": "CC0-1.0（本项目原创整理）"
+    },
+    {
+      "id": "coils_01",
+      "title": "冷凝器盘管清洁（先断电）",
+      "category": "maintenance",
+      "safety_level": "yellow",
+      "text": "冰箱冷凝器盘管积尘会影响散热和制冷效率。清洁前务必拔掉电源插头，按使用说明书确认盘管位置和安全清洁方式；老式机型可以用软毛刷清理可见盘管，不要弯折管路或触碰带电部件。如果需要打开后盖或底部面板，或不清楚盘管位置，请先断电并联系官方售后，不要自行拆机。",
+      "source_title": "ENERGY STAR - Refrigerators；本项目安全补充",
+      "source_urls": [
+        "https://www.energystar.gov/products/refrigerators"
+      ],
+      "source_license": "ENERGY STAR 公开资料；中文原创整理 CC0-1.0"
+    },
+    {
+      "id": "placement_01",
+      "title": "冰箱摆放位置与散热间隙",
+      "category": "maintenance",
+      "safety_level": "green",
+      "text": "冰箱应放在阴凉处，远离烤箱、洗碗机、暖气等热源以及阳光直射；背部与墙面之间留出几英寸（约数厘米）的散热间隙，保持周围空气流通，不要用杂物堵住散热口。",
+      "source_title": "ENERGY STAR - Refrigerators",
+      "source_urls": [
+        "https://www.energystar.gov/products/refrigerators"
+      ],
+      "source_license": "ENERGY STAR 公开资料；中文原创整理 CC0-1.0"
+    },
+    {
+      "id": "door_open_01",
+      "title": "减少开门时间与冷气流失",
+      "category": "energy",
+      "safety_level": "green",
+      "text": "尽量减少开门次数和开门时间，取放食物后及时关门，避免冷气流失和箱内温度大幅波动。",
+      "source_title": "ENERGY STAR - Refrigerators",
+      "source_urls": [
+        "https://www.energystar.gov/products/refrigerators"
+      ],
+      "source_license": "ENERGY STAR 公开资料；中文原创整理 CC0-1.0"
+    },
+    {
+      "id": "defrost_01",
+      "title": "直冷冰箱除霜与冰层处理",
+      "category": "maintenance",
+      "safety_level": "green",
+      "text": "直冷冰箱结霜明显时，可先断电、取出食物，把门打开让冰霜自然融化，并用干布擦干积水；不要用刀、螺丝刀等尖锐工具凿冰，以免刺破蒸发器或内胆。若结霜异常频繁，建议联系售后检查门封或化霜部件。",
+      "source_title": "本项目原创整理（安全除霜常识，与安全手册一致）",
+      "source_urls": [],
+      "source_license": "CC0-1.0（本项目原创整理）"
+    },
+    {
+      "id": "odor_01",
+      "title": "冰箱异味处理",
+      "category": "troubleshooting",
+      "safety_level": "green",
+      "text": "冰箱有异味时，先清空变质食物，用温水或中性清洁剂擦拭内腔、门封和搁架并擦干，保持通风。若异味来自排水孔堵塞且需要打开盖板或接触内部部件，务必先断电，建议联系官方售后处理，不要自行拆机。",
+      "source_title": "本项目原创整理（与三级安全护栏口径一致）",
+      "source_urls": [],
+      "source_license": "CC0-1.0（本项目原创整理）"
+    },
+    {
+      "id": "drain_01",
+      "title": "冷藏室积水或排水孔堵塞",
+      "category": "troubleshooting",
+      "safety_level": "yellow",
+      "text": "冷藏室底部积水或排水不畅，常见原因包括排水孔被食物残渣堵塞。清理排水孔如果只需接触可见排水槽，应先断电并使用软质疏通工具；如果需要拆下盖板、排水管或接触内部部件，务必先断电并建议联系官方售后，避免损坏管路。",
+      "source_title": "本项目原创整理（与三级安全护栏口径一致）",
+      "source_urls": [],
+      "source_license": "CC0-1.0（本项目原创整理）"
+    },
+    {
+      "id": "noise_01",
+      "title": "冰箱噪音与振动排查",
+      "category": "troubleshooting",
+      "safety_level": "green",
+      "text": "冰箱运行时有轻微声音或间歇流水声通常属正常。若噪音或振动明显，先检查冰箱是否放置平稳（调节底脚）、背部或侧面是否碰到墙或柜体、内部瓶罐是否共振，并留出散热间隙。若持续出现金属撞击声、压缩机异常嗡鸣或伴随不制冷，建议断电并联系官方售后检测，不要自行拆机。",
+      "source_title": "本项目原创整理（通用排查建议）",
+      "source_urls": [],
+      "source_license": "CC0-1.0（本项目原创整理）"
+    },
+    {
+      "id": "fault_variation_01",
+      "title": "故障码含义因品牌与型号而异",
+      "category": "fault_code",
+      "safety_level": "green",
+      "text": "同一个故障码在不同品牌、系列和型号上的含义可能不同：例如 E6 在部分机型表示超温报警，在部分机型可能表示通信故障；E1 等代码的含义也可能随型号变化。请以机身铭牌型号对应的官方说明书或官方售后查询结果为准，网上故障码表只能作为参考，确认含义前不要据此拆机。",
+      "source_title": "美的官方服务手册（Midea 官网公开 PDF）；海尔官方售后错误码页面（示例：同码不同义）；本项目故障码表说明",
+      "source_urls": [
+        "https://www.midea.com/content/dam/midea-aem/fr/service-manual/ref/Service-Manual-REF-MDRB600MIC46P.pdf",
+        "https://www.haier.com/iq/service-support/self-service/20241129_253280.shtml"
+      ],
+      "source_license": "官方公开资料中的事实性技术信息；中文表述为本项目原创整理 CC0-1.0"
+    },
+    {
+      "id": "high_risk_01",
+      "title": "高风险部件与拆机红线",
+      "category": "safety",
+      "safety_level": "red",
+      "text": "涉及高压电、压缩机、制冷剂、主控板或电脑板、传感器、加热管等部件的故障，存在触电、制冷剂泄漏或设备损坏风险；这类故障只应解释可能原因，不要自行拆机、短接线路或排放制冷剂，应联系品牌官方售后或专业维修人员处理。",
+      "source_title": "本项目安全规范（docs/03-设计规范.md 三级安全护栏）",
+      "source_urls": [],
+      "source_license": "CC0-1.0（本项目原创整理）"
+    },
+    {
+      "id": "food_storage_01",
+      "title": "冰箱清洁与食物存放要点",
+      "category": "food_safety",
+      "safety_level": "green",
+      "text": "定期清理过期或变质食物，生熟食物分开存放、熟食加盖密封，热食冷却后再放入冰箱；清洁内腔或搁架前先断电并擦干，避免水进入电气部件，不要用尖锐工具刮擦内胆。",
+      "source_title": "本项目原创整理（家庭冰箱使用常识）",
+      "source_urls": [],
+      "source_license": "CC0-1.0（本项目原创整理）"
+    }
+  ]
+}
