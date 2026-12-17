@@ -58,11 +58,16 @@ def _read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def normalized_file_bytes(path: Path) -> bytes:
+    """读取文本文件内容并统一换行符（CRLF → LF），保证 Windows/Linux 哈希一致。"""
+    return path.read_bytes().replace(b"\r\n", b"\n")
+
+
 def sha256_file(path: Path) -> str:
-    """文件内容 SHA-256；文件不存在返回空串。"""
+    """文件内容 SHA-256（按 LF 归一化换行）；文件不存在返回空串。"""
     if not path.exists():
         return ""
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return hashlib.sha256(normalized_file_bytes(path)).hexdigest()
 
 
 def normalize_text(text: Any) -> str:
@@ -291,7 +296,7 @@ def build_manifest(
         "files": {
             "cases.json": {
                 "sha256": sha256_file(cases_path),
-                "bytes": cases_path.stat().st_size,
+                "bytes": len(normalized_file_bytes(cases_path)),
                 "cases_total": len(cases),
                 "source_counts": source_counts,
                 "safety_total": source_counts.get("safety", 0),
@@ -301,19 +306,19 @@ def build_manifest(
             },
             "retrieval_gold.json": {
                 "sha256": sha256_file(gold_path),
-                "bytes": gold_path.stat().st_size,
+                "bytes": len(normalized_file_bytes(gold_path)),
                 "queries": len(queries),
                 "source_files_digest": hashlib.sha256("".join(sorted(set(gold_hashes))).encode()).hexdigest(),
             },
             "judge_calibration_samples.json": {
                 "sha256": sha256_file(calibration_path),
-                "bytes": calibration_path.stat().st_size,
+                "bytes": len(normalized_file_bytes(calibration_path)),
                 "samples": len(samples),
                 "labeled_samples": sum(1 for s in samples if s.get("human_score") is not None),
             },
             "holdout_ids.json": {
                 "sha256": sha256_file(holdout_path),
-                "bytes": holdout_path.stat().st_size,
+                "bytes": len(normalized_file_bytes(holdout_path)),
                 "count": len(holdout_ids),
                 "ids": sorted(holdout_ids),
             },
@@ -374,7 +379,11 @@ def verify_manifest(
                 continue
             if entry.get("sha256") != actual_hash:
                 errors.append(f"{name} 哈希与 manifest 不一致（数据已变更，请重新生成 manifest）")
-            if isinstance(entry.get("bytes"), int) and path.exists() and entry["bytes"] != path.stat().st_size:
+            if (
+                isinstance(entry.get("bytes"), int)
+                and path.exists()
+                and entry["bytes"] != len(normalized_file_bytes(path))
+            ):
                 errors.append(f"{name} 字节数与 manifest 不一致")
         cases_entry = files.get("cases.json")
         if isinstance(cases_entry, Mapping) and cases_path.exists():

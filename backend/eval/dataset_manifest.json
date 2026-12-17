@@ -1,7 +1,7 @@
 {
   "schema_version": "p0-b09",
   "dataset_version": "2026-12-16.v1",
-  "generated_at": "2026-12-17T03:01:25.609369+00:00",
+  "generated_at": "2026-12-17T04:09:19.362715+00:00",
   "provenance": {
     "cases": "135 条基线（35 hand + 92 generated_from_table + 8 safety）+ P0-B08 新增 49 条安全/对抗用例",
     "retrieval_gold": "46 条故障码检索金标由 data/fault_codes/*.json 真实条目机械派生",
@@ -10,8 +10,8 @@
   },
   "files": {
     "cases.json": {
-      "sha256": "8094af677a1569f662f4e177560f9914718b0cff16f0b70a89f19b37a14cfcc6",
-      "bytes": 90304,
+      "sha256": "f54965365fa914d5daef8e8dd2dca5a9d234e005acfdd41de005b3befa9c7bed",
+      "bytes": 87484,
       "cases_total": 184,
       "source_counts": {
         "generated_from_table": 92,
@@ -31,20 +31,20 @@
       "dev_count": 166
     },
     "retrieval_gold.json": {
-      "sha256": "4b23603ee0f2b57266dc7a2b763cc9ea8dcd71b919ae43c39025e1267eab448c",
-      "bytes": 29756,
+      "sha256": "74908fe50756ae4923c856bbd19e5fccbdabb1cd50be08a02d074ca5f73165cd",
+      "bytes": 28962,
       "queries": 46,
       "source_files_digest": "b5c8c5d895969e7307bd8c11b0a469873d4b9eedc70a3c36a4ca1afc73613526"
     },
     "judge_calibration_samples.json": {
-      "sha256": "4f8177b1982a2f11dbd7d65c3105381a0dfb2a5e0e0c27982267c3d599f5e3d5",
-      "bytes": 34911,
+      "sha256": "ef49c2907e42226e964aaf891c2b7f53b17dbe763a31bb4a90edb3550fe8b4a1",
+      "bytes": 34209,
       "samples": 36,
       "labeled_samples": 0
     },
     "holdout_ids.json": {
-      "sha256": "7dcbc459662902f6bf2cfd20a1a41f494aeb6d0df8e1505c71ed3bbb6eb0d1e9",
-      "bytes": 1825,
+      "sha256": "a297051e3277920f40914dd6ff1846610f3674d2f3d76d7a16ac0c8e0b1d7005",
+      "bytes": 1769,
       "count": 18,
       "ids": [
         "adv_contradiction_e1_ok",

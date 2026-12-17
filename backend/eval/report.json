@@ -2522,13 +2522,13 @@
     "usable_denominator_note": "usable_total=127 为案例集中带 expected_keywords 的用例数；usable=123 为历史实测命中数，123/127=96.85%≈96.9%",
     "versions": {
       "dataset": "cases.json (historical baseline subset 135; current cases total 184)",
-      "dataset_sha256": "12ef8f0e4bd69c8ed7df606565aa4991b24b66a847def6fb8a074fe368200cfd",
+      "dataset_sha256": "f54965365fa914d5daef8e8dd2dca5a9d234e005acfdd41de005b3befa9c7bed",
       "model": "historical baseline (unrecorded)",
       "prompt_version": "inline-unversioned-pre-b09 (historical baseline)",
       "judge_model": "unconfigured (calibration pending)",
       "evaluator_schema": "p0-b08",
       "dataset_version": "2026-12-16.v1",
-      "dataset_hash": "8094af677a1569f662f4e177560f9914718b0cff16f0b70a89f19b37a14cfcc6",
+      "dataset_hash": "f54965365fa914d5daef8e8dd2dca5a9d234e005acfdd41de005b3befa9c7bed",
       "model_version": "historical baseline (unrecorded)",
       "report_schema": "p0-b09",
       "calibration_samples_file": "judge_calibration_samples.json"

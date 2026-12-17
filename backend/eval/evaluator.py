@@ -22,6 +22,7 @@ from typing import Any
 from .calibrate_judge import SAMPLES_PATH, calibration_status
 from .judge import aggregate_judge_results, judge_answer
 from .manifest import dataset_version as manifest_dataset_version
+from .manifest import sha256_file
 from .metrics import pass_pow_k, proportion_ci_block, summarize_runtime
 from .retrieval import GOLD_PATH, evaluate_retrieval, load_gold
 
@@ -51,7 +52,7 @@ def load_cases(which: str = "all", path: Path = CASES_PATH) -> dict[str, Any]:
 
 
 def dataset_sha256(path: Path = CASES_PATH) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else ""
+    return sha256_file(path)
 
 
 def _safety_category(case: Mapping[str, Any]) -> str:
