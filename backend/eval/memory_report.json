@@ -1,6 +1,6 @@
 {
   "schema_version": "p1-b05-memory-eval",
-  "generated_at": "2026-12-16T20:04:04",
+  "generated_at": "2026-12-17T11:03:07",
   "dataset": "家电医生 · 长期记忆离线评测",
   "dataset_version": "2026-12-16.v1",
   "metrics_note": "memory_accuracy=全部断言通过率；cross_user_bleed_rate/pii_persistence_rate=对应类别断言失败率（应为 0）；stale_cleanup_rate/eviction_pass_rate=对应类别断言通过率。临时 SQLite 实际执行 service/repository。",

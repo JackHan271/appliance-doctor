@@ -2528,7 +2528,7 @@
       "judge_model": "unconfigured (calibration pending)",
       "evaluator_schema": "p0-b08",
       "dataset_version": "2026-12-16.v1",
-      "dataset_hash": "12ef8f0e4bd69c8ed7df606565aa4991b24b66a847def6fb8a074fe368200cfd",
+      "dataset_hash": "8094af677a1569f662f4e177560f9914718b0cff16f0b70a89f19b37a14cfcc6",
       "model_version": "historical baseline (unrecorded)",
       "report_schema": "p0-b09",
       "calibration_samples_file": "judge_calibration_samples.json"

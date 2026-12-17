@@ -42,3 +42,6 @@ PROJECT_STATUS.md
 
 # 安全护栏审计与运行日志（P0-B07）
 logs/
+
+# 本地私有资料（选型/求职/公司信息等，不公开）
+private-notes/

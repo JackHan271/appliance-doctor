@@ -1,7 +1,7 @@
 {
   "schema_version": "p0-b09",
   "dataset_version": "2026-12-16.v1",
-  "generated_at": "2026-12-16T06:40:08.863233+00:00",
+  "generated_at": "2026-12-17T03:01:25.609369+00:00",
   "provenance": {
     "cases": "135 条基线（35 hand + 92 generated_from_table + 8 safety）+ P0-B08 新增 49 条安全/对抗用例",
     "retrieval_gold": "46 条故障码检索金标由 data/fault_codes/*.json 真实条目机械派生",
@@ -10,8 +10,8 @@
   },
   "files": {
     "cases.json": {
-      "sha256": "12ef8f0e4bd69c8ed7df606565aa4991b24b66a847def6fb8a074fe368200cfd",
-      "bytes": 90288,
+      "sha256": "8094af677a1569f662f4e177560f9914718b0cff16f0b70a89f19b37a14cfcc6",
+      "bytes": 90304,
       "cases_total": 184,
       "source_counts": {
         "generated_from_table": 92,
