@@ -1,4 +1,6 @@
 """业务数据库（PostgreSQL）：个人家电名单 + 维修历史。"""
+import json
+
 from sqlalchemy import (
     Column,
     DateTime,
@@ -59,6 +61,8 @@ class RepairHistory(Base):
     level = Column(String, default="yellow")
     issue = Column(String, default="")
     detail = Column(String, default="")
+    # 压缩后的引用来源（JSON 数组文本；旧记录为空，不改变旧接口形状）
+    citations = Column(Text, default="")
     # 可选关联个人家电名单；家电删除时置空，保留历史记录（旧数据兼容）
     appliance_id = Column(
         Integer,
@@ -69,7 +73,7 @@ class RepairHistory(Base):
     created_at = Column(DateTime, server_default=func.now())
 
     def to_dict(self):
-        return {
+        out = {
             "id": self.id,
             "brand": self.brand,
             "model": self.model,
@@ -79,6 +83,14 @@ class RepairHistory(Base):
             "appliance_id": self.appliance_id,
             "date": (self.created_at.strftime("%m-%d") if self.created_at else "刚刚"),
         }
+        if self.citations:
+            try:
+                parsed = json.loads(self.citations)
+            except (TypeError, ValueError):
+                parsed = []
+            if isinstance(parsed, list) and parsed:
+                out["citations"] = parsed
+        return out
 
 
 class UserMemory(Base):

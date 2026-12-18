@@ -1,15 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent } from 'react'
-import { ApiError, createEscalation, diagnoseStream, errorMessage, isAbortError, submitFeedback } from '../api'
+import { ApiError, diagnoseStream, errorMessage, isAbortError } from '../api'
 import { IMAGE_ACCEPT, IMAGE_PRIVACY_NOTICE, validateImageFile } from '../lib/image'
 import type {
   Appliance,
   Citation,
+  ClarifyQuestion,
   DiagnoseRequest,
   DiagnoseResponse,
-  EscalationInput,
-  FeedbackInput,
-  FeedbackRating,
   HistoryInput,
   NodeEventData,
   RetrievalEventData,
@@ -30,11 +28,6 @@ const LEVEL: Record<SafetyLevel, LevelInfo> = {
   green: { text: '可安全自修', badge: '绿 · 可安全自修', lamp: 'bg-safe-green' },
   yellow: { text: '谨慎操作 · 需断电', badge: '黄 · 谨慎操作', lamp: 'bg-safe-yellow' },
   red: { text: '必须联系专业师傅', badge: '红 · 必须找师傅', lamp: 'bg-safe-red' },
-}
-
-const SOURCE_LABEL: Record<string, string> = {
-  fault_code: '故障码库',
-  manual: '维修手册',
 }
 
 // 完整静态类名（Tailwind 无法识别动态拼接的类名）
@@ -116,7 +109,15 @@ interface ReportMessage {
   report: DiagnoseReport
 }
 
-type ChatMessage = AgentMessage | UserMessage | QuestionMessage | ReportMessage
+interface ClarifyMessage {
+  id: number
+  type: 'clarify'
+  intro: string
+  questions: ClarifyQuestion[]
+  answered: boolean
+}
+
+type ChatMessage = AgentMessage | UserMessage | QuestionMessage | ReportMessage | ClarifyMessage
 
 interface ChatProps {
   appliances: Appliance[]
@@ -137,130 +138,88 @@ function describeRequestError(error: unknown): string {
   return errorMessage(error, '请求失败，请稍后重试')
 }
 
-interface FeedbackViewState {
-  rating: FeedbackRating | null
-  message: string
-  error?: boolean
+function normalizeClarifyQuestions(done: DiagnoseResponse, fallback: string): ClarifyQuestion[] {
+  const out: ClarifyQuestion[] = []
+  const raw = Array.isArray(done.questions) ? done.questions : []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const text = typeof item.text === 'string' ? item.text.trim() : ''
+    if (!text) continue
+    const options = Array.isArray(item.options)
+      ? item.options.map((opt) => String(opt).trim()).filter(Boolean).slice(0, 4)
+      : []
+    out.push({ text, options: options.length > 0 ? options : ['是', '否', '不确定'] })
+  }
+  if (out.length === 0 && fallback.trim()) {
+    out.push({ text: fallback.trim(), options: ['是', '否', '不确定'] })
+  }
+  return out
 }
 
-interface EscalationViewState {
-  status: 'idle' | 'submitting' | 'done' | 'error'
-  message: string
+function formatClarifyAnswers(questions: ClarifyQuestion[], selections: Record<number, string>): string {
+  return questions
+    .map((q, index) => `${index + 1}. ${q.text} → ${selections[index] || '未回答'}`)
+    .join('\n')
 }
 
-function ReportFeedback({ report }: { report: DiagnoseReport }) {
-  const [feedback, setFeedback] = useState<FeedbackViewState>({ rating: null, message: '' })
-  const [feedbackBusy, setFeedbackBusy] = useState(false)
-  const [escalation, setEscalation] = useState<EscalationViewState>({ status: 'idle', message: '' })
-  const urgent = Boolean(
-    report.handoff_recommended ||
-      report.safety_level === 'red' ||
-      report.evidence_status === 'insufficient',
-  )
-
-  async function sendRating(rating: FeedbackRating) {
-    if (feedback.rating || feedbackBusy) return
-    setFeedbackBusy(true)
-    try {
-      const payload: FeedbackInput = {
-        rating,
-        run_id: report.run_id || null,
-        trace_id: report.trace_id || null,
-        thread_id: report.thread_id || null,
-        safety_level: report.safety_level,
-        evidence_status: report.evidence_status || '',
-        symptom: report.symptom || '',
-        diagnosis: report.diagnosis,
-        brand: report.brand,
-        category: report.category_en || 'refrigerator',
-        model: report.model,
-      }
-      const res = await submitFeedback(payload)
-      setFeedback({
-        rating,
-        message:
-          rating === 'resolved'
-            ? '感谢反馈，已记录为“已解决”。'
-            : `已记录为“未解决”，已进入 bad case 待审池${res.bad_case_id ? `（#${res.bad_case_id}）` : ''}。`,
-      })
-    } catch (e) {
-      setFeedback({ rating: null, message: `反馈提交失败：${describeRequestError(e)}`, error: true })
-    } finally {
-      setFeedbackBusy(false)
-    }
-  }
-
-  async function requestEscalation() {
-    if (escalation.status === 'submitting' || escalation.status === 'done') return
-    setEscalation({ status: 'submitting', message: '' })
-    try {
-      const payload: EscalationInput = {
-        run_id: report.run_id || null,
-        trace_id: report.trace_id || null,
-        thread_id: report.thread_id || null,
-        reason: urgent ? '高风险或证据不足，申请人工售后' : '用户主动申请人工售后',
-        safety_level: report.safety_level,
-        evidence_status: report.evidence_status || '',
-      }
-      const res = await createEscalation(payload)
-      setEscalation({
-        status: 'done',
-        message: `已提交转人工售后申请（#${res.escalation_id}，状态：${res.status}）。`,
-      })
-    } catch (e) {
-      setEscalation({ status: 'error', message: `转人工提交失败：${describeRequestError(e)}` })
-    }
-  }
-
-  const feedbackDisabled = feedback.rating !== null || feedbackBusy
-  const escalationDisabled = escalation.status === 'submitting' || escalation.status === 'done'
-
+function ClarifyView({
+  message,
+  busy,
+  onSubmit,
+}: {
+  message: ClarifyMessage
+  busy: boolean
+  onSubmit: (text: string) => void
+}) {
+  const [selected, setSelected] = useState<Record<number, string>>({})
+  const allAnswered = message.questions.every((_, index) => Boolean(selected[index]))
   return (
-    <div className="border-t border-line px-4 py-3 text-xs">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-ink-soft">这次诊断有帮助吗？</span>
-        <button
-          type="button"
-          onClick={() => void sendRating('resolved')}
-          disabled={feedbackDisabled}
-          className="rounded-full border border-line bg-panel px-3 py-1 font-semibold text-ink transition-colors hover:border-brand hover:text-brand-deep disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {feedbackBusy && feedback.rating === null ? '提交中…' : '已解决'}
-        </button>
-        <button
-          type="button"
-          onClick={() => void sendRating('unresolved')}
-          disabled={feedbackDisabled}
-          className="rounded-full border border-line bg-panel px-3 py-1 font-semibold text-ink transition-colors hover:border-safe-red hover:text-safe-red disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          未解决
-        </button>
-        <button
-          type="button"
-          onClick={() => void requestEscalation()}
-          disabled={escalationDisabled}
-          className={
-            urgent
-              ? 'rounded-full border border-safe-red bg-safe-red-bg px-3 py-1 font-semibold text-safe-red transition-colors hover:bg-safe-red hover:text-white disabled:cursor-not-allowed disabled:opacity-50'
-              : 'rounded-full border border-line bg-panel px-3 py-1 font-semibold text-ink-soft transition-colors hover:border-brand hover:text-brand-deep disabled:cursor-not-allowed disabled:opacity-50'
-          }
-        >
-          {escalation.status === 'submitting' ? '提交中…' : urgent ? '建议转人工售后' : '转人工售后'}
-        </button>
-        {urgent && (
-          <span className="rounded-full bg-safe-red-bg px-2.5 py-1 font-semibold text-safe-red">
-            高风险或证据不足，建议联系官方售后
-          </span>
+    <div className="max-w-[88%] self-start">
+      <div className="overflow-hidden rounded-xl rounded-bl-sm border border-line bg-brand-soft">
+        <div className="px-4 py-2.5 text-sm">{message.intro}</div>
+        {message.questions.map((q, qi) => (
+          <div key={qi} className="border-t border-dashed border-line px-4 py-2.5">
+            <p className="text-sm font-medium">
+              {qi + 1}. {q.text}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {q.options.map((opt) => {
+                const active = selected[qi] === opt
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    disabled={message.answered || busy}
+                    onClick={() => setSelected((prev) => ({ ...prev, [qi]: opt }))}
+                    className={`rounded-full border px-3 py-1 text-xs transition-colors disabled:cursor-not-allowed ${
+                      active
+                        ? 'border-brand bg-brand text-white'
+                        : 'border-line bg-panel text-brand-deep hover:border-brand'
+                    } ${message.answered ? 'opacity-60' : ''}`}
+                  >
+                    {opt}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        ))}
+        {!message.answered && (
+          <div className="flex items-center gap-2 border-t border-line bg-panel px-4 py-2.5">
+            <button
+              type="button"
+              disabled={!allAnswered || busy}
+              onClick={() => onSubmit(formatClarifyAnswers(message.questions, selected))}
+              className="rounded-full bg-brand px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-brand-deep disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {busy ? '诊断中…' : '提交回答'}
+            </button>
+            <span className="text-[11px] text-ink-soft">
+              {allAnswered ? '点击提交后继续诊断' : '请逐个问题选择答案；选项都不符合时可直接在下方输入补充'}
+            </span>
+          </div>
         )}
       </div>
-      {feedback.message && (
-        <p className={`mt-2 ${feedback.error ? 'text-safe-red' : 'text-ink-soft'}`}>{feedback.message}</p>
-      )}
-      {escalation.message && (
-        <p className={`mt-1 ${escalation.status === 'error' ? 'text-safe-red' : 'text-ink-soft'}`}>
-          {escalation.message}
-        </p>
-      )}
     </div>
   )
 }
@@ -323,6 +282,11 @@ export default function Chat({ appliances, selected, onSelect, onDiagnosed }: Ch
     setMessages((prev) => [...prev, { id, type: 'report', report }])
   }
 
+  const pushClarify = (intro: string, questions: ClarifyQuestion[]) => {
+    const id = makeId()
+    setMessages((prev) => [...prev, { id, type: 'clarify', intro, questions, answered: false }])
+  }
+
   const updateAgentMessage = (
     id: number,
     patch: Partial<Pick<AgentMessage, 'text' | 'status' | 'streaming' | 'cancelled'>>,
@@ -336,7 +300,13 @@ export default function Chat({ appliances, selected, onSelect, onDiagnosed }: Ch
     if (done.status === 'need_info') {
       setThreadId(done.thread_id)
       const question = done.question ? String(done.question) : accumulated || '请补充更多信息'
-      updateAgentMessage(streamId, { text: question, streaming: false, status: undefined })
+      const questions = normalizeClarifyQuestions(done, question)
+      if (questions.length > 0) {
+        setMessages((prev) => prev.filter((m) => m.id !== streamId))
+        pushClarify('信息还不够，请帮我逐个确认下面几个问题，以便进一步推断故障原因：', questions)
+      } else {
+        updateAgentMessage(streamId, { text: question, streaming: false, status: undefined })
+      }
       return
     }
     if (!selected) return
@@ -371,16 +341,23 @@ export default function Chat({ appliances, selected, onSelect, onDiagnosed }: Ch
       level: report.safety_level,
       issue: info.text || report.safety_level,
       detail: report.diagnosis || report.hypotheses.join('；') || '（未给出结论）',
+      citations: report.citations,
     })
   }
 
-  async function send() {
-    const v = input.trim()
+  async function send(clarify?: { id: number; text: string }) {
+    const v = clarify ? clarify.text.trim() : input.trim()
     if ((!v && !img) || busy) return
-    setInput('')
-    const imgDataUrl = img
-    setImg(null)
-    setImgError(null)
+    const imgDataUrl = clarify ? null : img
+    if (clarify) {
+      setMessages((prev) =>
+        prev.map((m) => (m.id === clarify.id && m.type === 'clarify' ? { ...m, answered: true } : m)),
+      )
+    } else {
+      setInput('')
+      setImg(null)
+      setImgError(null)
+    }
     pushUser(v || '（仅图片）', imgDataUrl)
 
     if (!selected) {
@@ -618,6 +595,16 @@ export default function Chat({ appliances, selected, onSelect, onDiagnosed }: Ch
               </div>
             )
           }
+          if (m.type === 'clarify') {
+            return (
+              <ClarifyView
+                key={m.id}
+                message={m}
+                busy={busy}
+                onSubmit={(text) => void send({ id: m.id, text })}
+              />
+            )
+          }
           if (m.type === 'report') {
             const r = m.report
             const L = levelInfo(r.safety_level)
@@ -642,7 +629,7 @@ export default function Chat({ appliances, selected, onSelect, onDiagnosed }: Ch
                   </span>
                   <span>{r.diagnosis || (r.hypotheses.length > 0 ? '下面给出可能的原因' : '（未给出诊断结论）')}</span>
                 </div>
-                {(r.hypotheses.length > 0 || r.safety_check || r.citations.length > 0) && (
+                {(r.hypotheses.length > 0 || r.safety_check) && (
                   <div className="px-4 pb-4 text-sm">
                     {r.hypotheses.length > 0 && (
                       <>
@@ -660,29 +647,8 @@ export default function Chat({ appliances, selected, onSelect, onDiagnosed }: Ch
                         <p className="text-[13px] text-safe-red">{r.safety_check}</p>
                       </>
                     )}
-                    {r.citations.length > 0 && (
-                      <>
-                        <h4 className="mb-1.5 mt-3 text-xs font-semibold text-ink-soft">引用来源</h4>
-                        <ul className="space-y-1.5">
-                          {r.citations.map((c, ci) => (
-                            <li key={c.doc_id || ci} className="rounded-lg border border-line bg-brand-soft px-2.5 py-2 text-[12px] leading-relaxed">
-                              <div className="font-semibold text-ink">
-                                <span className="mr-1 text-brand-deep">{c.marker || `[${ci + 1}]`}</span>
-                                {c.title || c.doc_id || '未命名来源'}
-                                <span className="ml-1.5 font-normal text-ink-soft">
-                                  {SOURCE_LABEL[c.source || ''] || c.source || '资料'}
-                                  {c.page ? ` · 第 ${c.page} 页` : ''}
-                                </span>
-                              </div>
-                              {c.snippet && <p className="mt-0.5 text-ink-soft">{c.snippet}</p>}
-                            </li>
-                          ))}
-                        </ul>
-                      </>
-                    )}
                   </div>
                 )}
-                <ReportFeedback report={r} />
               </div>
             )
           }

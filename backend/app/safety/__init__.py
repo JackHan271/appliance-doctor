@@ -21,6 +21,7 @@ from .rules import (
     sanitize_dangerous_steps,
 )
 from .schemas import (
+    ClarifyQuestion,
     DiagnosisOutput,
     GroundingOutput,
     MemoryExtraction,
@@ -34,6 +35,7 @@ __all__ = [
     "LEVEL_RANK",
     "SAFE_RED_DIAGNOSIS",
     "SAFE_RED_SAFETY_CHECK",
+    "ClarifyQuestion",
     "DiagnosisOutput",
     "GroundingOutput",
     "InputGuardResult",

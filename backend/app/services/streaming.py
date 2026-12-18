@@ -325,6 +325,7 @@ async def _core_stream_events(
                     thread_id=thread_id,
                     run_id=ctx.run_id,
                     question=final_state.get("question") or "请补充更多信息",
+                    questions=list(final_state.get("questions") or []),
                     trace=trace,
                 )
             else:

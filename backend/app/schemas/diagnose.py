@@ -65,6 +65,7 @@ class DiagnoseResponse(BaseModel):
     thread_id: str
     run_id: str | None = None
     question: Any | None = None
+    questions: list[dict[str, Any]] | None = None
     diagnosis: str | None = None
     safety_level: str | None = None
     safety_check: str | None = None

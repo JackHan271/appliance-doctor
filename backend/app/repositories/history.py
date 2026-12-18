@@ -1,8 +1,12 @@
 """维修历史数据访问（按 user_id 隔离）。"""
+import json
+
 from sqlalchemy.orm import Session
 
 from ..db import RepairHistory
 from ..schemas.history import HistoryCreate
+
+_MAX_CITATIONS = 20
 
 
 def list_history(
@@ -29,6 +33,7 @@ def add_history(db: Session, payload: HistoryCreate, user_id: str) -> RepairHist
         issue=payload.issue,
         detail=payload.detail,
         appliance_id=payload.appliance_id,
+        citations=json.dumps(payload.citations[:_MAX_CITATIONS], ensure_ascii=False) if payload.citations else "",
     )
     db.add(item)
     return item

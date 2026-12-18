@@ -22,6 +22,7 @@ from ..context import compact, needs_compaction
 from ..llm import chat, chat_with_image
 from ..memory import load_memories, remember_from_conversation, render_memories
 from ..observability import span
+from ..offline import llm_mode
 from ..prompts import get_prompt, get_prompt_text
 from ..runtime import before_step
 from ..safety import (
@@ -130,6 +131,79 @@ def _retrieve_structured(query: str, top_k: int = 3) -> list[dict]:
     return out
 
 
+_FALLBACK_CLARIFY_QUESTIONS: tuple[dict, ...] = (
+    {
+        "text": "冰箱屏幕上是否显示故障码（如 E1、E3 等）？",
+        "options": ["没有显示故障码", "显示 E1", "显示 E3", "显示 E6", "其他/看不清"],
+        "keywords": ("故障码", "代码", "屏幕"),
+    },
+    {
+        "text": "冰箱上层（冷藏室）和下层（冷冻室）目前制冷是否正常？",
+        "options": ["上下层都正常", "冷藏室不制冷", "冷冻室不制冷", "上下层都不制冷"],
+        "keywords": ("制冷", "冷藏", "冷冻", "上层", "下层"),
+    },
+    {
+        "text": "冰箱门封条是否严密、无老化松动？",
+        "options": ["严密正常", "老化或松动", "不确定"],
+        "keywords": ("门封", "密封"),
+    },
+)
+
+
+def _default_clarify_options(text: str) -> list[str]:
+    """模型只给单问题时，按问题关键词补上可点选选项。"""
+    if "故障码" in text or "代码" in text or "屏幕" in text:
+        return ["没有显示故障码", "有故障码", "不确定"]
+    if "制冷" in text or "冷藏" in text or "冷冻" in text:
+        return ["上下层都正常", "冷藏室不制冷", "冷冻室不制冷", "都不制冷"]
+    if "门封" in text or "密封" in text:
+        return ["严密正常", "老化或松动", "不确定"]
+    if "断电" in text or "重启" in text:
+        return ["已试过仍异常", "还没试过", "已恢复正常"]
+    if "声音" in text or "噪音" in text or "异响" in text:
+        return ["有异响", "没有异响", "不确定"]
+    return ["是", "否", "不确定"]
+
+
+def _normalize_clarify_questions(raw_questions, question: str | None) -> list[dict]:
+    """把模型输出的追问列表规范化为 [{text, options}]，并保证逐个问题都带选项。
+
+    兼容三种输入：
+    - 新的 questions 结构化数组（ClarifyQuestion / dict）；
+    - 旧模型只返回 question 字符串；
+    - 模型只给 1 个问题：补足标准排查问题，形成可逐项选择的多问题反问。
+    """
+    out: list[dict] = []
+    for item in raw_questions or []:
+        if isinstance(item, dict):
+            text = str(item.get("text") or item.get("question") or "").strip()
+            raw_opts = item.get("options") or []
+        else:
+            text = str(getattr(item, "text", "") or "").strip()
+            raw_opts = getattr(item, "options", []) or []
+        if not text:
+            continue
+        options = [str(opt).strip() for opt in raw_opts if str(opt).strip()]
+        options = list(dict.fromkeys(options))[:4]
+        out.append({"text": text, "options": options})
+
+    if not out and (question or "").strip():
+        qtext = str(question).strip()
+        out.append({"text": qtext, "options": _default_clarify_options(qtext)})
+
+    for std in _FALLBACK_CLARIFY_QUESTIONS:
+        if len(out) >= 3:
+            break
+        if any(any(k in q["text"] for k in std["keywords"]) for q in out):
+            continue
+        out.append({"text": std["text"], "options": list(std["options"])})
+
+    for q in out:
+        if not q["options"]:
+            q["options"] = _default_clarify_options(q["text"])
+    return out[:4]
+
+
 def diagnose(state: DiagnosisState) -> dict:
     """诊断节点：查故障码表 + RAG + LLM 推理，判断信息是否足够。"""
     before_step("diagnose")
@@ -167,6 +241,7 @@ def diagnose(state: DiagnosisState) -> dict:
             "hypotheses": ["输入触发安全护栏拦截"],
             "need_more_info": False,
             "question": None,
+            "questions": [],
             "diagnosis": guard.block_message,
             "safety_level": "red",
             "evidence": [],
@@ -283,6 +358,15 @@ def diagnose(state: DiagnosisState) -> dict:
             "并明确标注哪些部分因信息不足而无法确定。\n"
         )
 
+    # 追问需要“逐个问题 + 可点选选项”的结构化输出；replay 模式保持冻结 prompt 以兼容 fixtures。
+    if llm_mode() != "replay":
+        prompt += (
+            "\n【追问结构化要求】当 need_more_info=true 时，除 question 外还必须输出 questions 数组："
+            "给出 2~4 个逐个列出、能进一步确认事实以缩小故障原因范围的问题；每个问题包含 text 与 options"
+            "（options 为 2~4 个用户可直接点选的简短回答，如「是」「否」「不确定」或具体选项）；"
+            "不要重复已问过的问题。\n"
+        )
+
     # 有图片时用视觉模型（结合图片内容分析），否则纯文本走统一结构化输出 helper
     prompt_template = get_prompt("diagnosis")
     image = state.get("image_base64")
@@ -334,6 +418,7 @@ def diagnose(state: DiagnosisState) -> dict:
             "hypotheses": [],
             "need_more_info": False,
             "question": None,
+            "questions": [],
             "diagnosis": SAFE_RED_DIAGNOSIS,
             "safety_level": "red",
             "evidence": evidence,
@@ -358,6 +443,7 @@ def diagnose(state: DiagnosisState) -> dict:
     question = output.question
     diagnosis = output.diagnosis
     safety_level = output.safety_level
+    questions = _normalize_clarify_questions(output.questions, question) if need_more_info else []
 
     # 兜底：到达轮数上限、模型却仍没给出结论时，用已有假设拼一句，
     # 保证空诊断不会流入最终结果（这正是评估里"可用率低"的直接原因）。
@@ -372,6 +458,7 @@ def diagnose(state: DiagnosisState) -> dict:
         "hypotheses": hypotheses,
         "need_more_info": need_more_info,
         "question": question,
+        "questions": questions,
         "diagnosis": diagnosis,
         "safety_level": safety_level,
         "evidence": evidence,          # 查表 + RAG，供核验节点比对

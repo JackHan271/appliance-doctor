@@ -1,5 +1,5 @@
 """维修历史接口模型。"""
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -13,6 +13,8 @@ class HistoryCreate(BaseModel):
     issue: str = Field(default="", max_length=300)
     detail: str = Field(default="", max_length=5000)
     appliance_id: int | None = Field(default=None, ge=1)
+    # 引用来源从诊断回复迁移到维修历史详情中保存（压缩后的结构化引用）
+    citations: list[dict[str, Any]] = Field(default_factory=list)
 
     @field_validator("brand")
     @classmethod

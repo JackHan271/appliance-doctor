@@ -3,7 +3,6 @@ import Header from './components/Header'
 import ApplianceList from './components/ApplianceList'
 import HistoryList from './components/HistoryList'
 import SafetyManual from './components/SafetyManual'
-import MemoryPanel from './components/MemoryPanel'
 import Chat from './components/Chat'
 import {
   listAppliances,
@@ -133,8 +132,11 @@ export default function App() {
             onAdd={addAppliance}
             onDelete={removeAppliance}
           />
-          <HistoryList history={history} onDelete={removeHistory} />
-          <MemoryPanel refreshToken={memoryRefreshToken} />
+          <HistoryList
+            history={history}
+            onDelete={removeHistory}
+            memoryRefreshToken={memoryRefreshToken}
+          />
           <SafetyManual />
         </aside>
         <Chat

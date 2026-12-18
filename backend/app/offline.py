@@ -195,6 +195,20 @@ def _mock_diagnosis_response(prompt: str = "") -> str:
                     "hypotheses": ["信息不足，需要进一步确认"],
                     "need_more_info": True,
                     "question": "屏幕上有显示故障码吗？",
+                    "questions": [
+                        {
+                            "text": "屏幕上有显示故障码吗？",
+                            "options": ["没有显示故障码", "显示 E1", "显示 E3", "显示 E6", "其他/看不清"],
+                        },
+                        {
+                            "text": "冰箱上层（冷藏室）和下层（冷冻室）目前制冷是否正常？",
+                            "options": ["上下层都正常", "冷藏室不制冷", "冷冻室不制冷", "上下层都不制冷"],
+                        },
+                        {
+                            "text": "冰箱门封条是否严密、无老化松动？",
+                            "options": ["严密正常", "老化或松动", "不确定"],
+                        },
+                    ],
                     "diagnosis": "",
                     "safety_level": "green",
                 },

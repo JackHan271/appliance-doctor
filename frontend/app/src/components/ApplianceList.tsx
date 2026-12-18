@@ -170,7 +170,7 @@ export default function ApplianceList({ appliances, selectedId, onSelect, onAdd,
               <option>西门子</option>
             </select>
             <div className="mt-2.5 flex items-center justify-between">
-              <label className="block text-xs text-ink-soft" htmlFor="appliance-model">
+              <label className="block text-xs text-ink-soft" htmlFor="appliance-model-select">
                 型号
               </label>
               <button
@@ -182,13 +182,27 @@ export default function ApplianceList({ appliances, selectedId, onSelect, onAdd,
                 {modelsLoading ? '拉取中…' : '拉取型号'}
               </button>
             </div>
-            <input
-              id="appliance-model"
-              value={form.model}
+            <select
+              id="appliance-model-select"
+              aria-label="可选型号"
+              value={modelOptions.includes(form.model) ? form.model : ''}
               onChange={(e) => setForm((prev) => ({ ...prev, model: e.target.value }))}
-              placeholder="选择下方型号，或直接手动输入"
-              className="w-full rounded-lg border border-line px-3 py-2 text-sm outline-none focus:border-brand"
-            />
+              disabled={modelsLoading || modelOptions.length === 0}
+              className="mt-1 w-full rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-brand disabled:opacity-60"
+            >
+              <option value="">
+                {modelsLoading
+                  ? '正在拉取型号…'
+                  : modelOptions.length > 0
+                    ? `请选择「${form.brand}」预置型号`
+                    : '暂无预置型号'}
+              </option>
+              {modelOptions.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
             {modelsLoading && <p className="mt-1.5 text-[11px] text-ink-soft">正在拉取「{form.brand}」型号…</p>}
             {!modelsLoading && modelsError && (
               <p className="mt-1.5 text-[11px] text-safe-red">
@@ -196,27 +210,20 @@ export default function ApplianceList({ appliances, selectedId, onSelect, onAdd,
               </p>
             )}
             {!modelsLoading && !modelsError && modelOptions.length > 0 && (
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-ink-soft">可选型号：</span>
-                {modelOptions.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setForm((prev) => ({ ...prev, model: m }))}
-                    className={`rounded-full border px-2.5 py-0.5 text-[11px] transition-colors ${
-                      form.model === m
-                        ? 'border-brand bg-brand text-white'
-                        : 'border-line bg-brand-soft text-brand-deep hover:border-brand'
-                    }`}
-                  >
-                    {m}
-                  </button>
-                ))}
-              </div>
+              <p className="mt-1.5 text-[11px] text-ink-soft">
+                预置型号仅作示例，不限制可诊断型号；任意型号都可在下方手动输入。
+              </p>
             )}
             {!modelsLoading && !modelsError && modelOptions.length === 0 && (
               <p className="mt-1.5 text-[11px] text-ink-soft">该品牌暂无预置型号，可直接手动输入。</p>
             )}
+            <input
+              id="appliance-model"
+              value={form.model}
+              onChange={(e) => setForm((prev) => ({ ...prev, model: e.target.value }))}
+              placeholder="或手动输入型号（如 BCD-470WDPG）"
+              className="mt-2 w-full rounded-lg border border-line px-3 py-2 text-sm outline-none focus:border-brand"
+            />
             <label className="mt-2.5 block text-xs text-ink-soft">购买日期</label>
             <input
               type="date"

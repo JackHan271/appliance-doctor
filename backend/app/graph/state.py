@@ -19,7 +19,8 @@ class DiagnosisState(TypedDict, total=False):
     turn: int                       # 已交互轮数
     # 多轮新增
     need_more_info: bool            # 是否需要向用户补充提问
-    question: str | None            # 反问用户的问题
+    question: str | None            # 反问用户的问题（兼容概述）
+    questions: list[dict]           # 结构化追问列表 [{"text": "...", "options": ["..."]}]
     user_answer: str | None         # 用户对反问的回答（每次诊断后清空）
     history: list[dict]             # 问答历史 [{"q": "...", "a": "..."}]
     max_turns: int                  # 最大反问轮数

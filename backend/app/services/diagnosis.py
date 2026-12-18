@@ -75,16 +75,20 @@ def build_clarification_response(
     thread_id: str,
     run_id: str,
     question: object,
+    questions: list[dict] | None = None,
     trace: dict | None,
 ) -> dict:
     """多轮反问（need_info）响应；同步/interrupt 与 SSE ask_user 检测共用。"""
-    return {
+    payload: dict = {
         "status": "need_info",
         "thread_id": thread_id,
         "run_id": run_id,
         "question": question,
         "trace": trace_brief(trace),
     }
+    if questions:
+        payload["questions"] = questions
+    return payload
 
 
 def build_diagnose_response(
@@ -103,6 +107,7 @@ def build_diagnose_response(
             thread_id=thread_id,
             run_id=run_id,
             question=q,
+            questions=list(result.get("questions") or []),
             trace=trace,
         )
 

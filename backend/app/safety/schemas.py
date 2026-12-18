@@ -12,6 +12,15 @@ from pydantic import BaseModel, ConfigDict, Field
 SafetyLevel = Literal["green", "yellow", "red"]
 
 
+class ClarifyQuestion(BaseModel):
+    """反问追问项：一个问题 + 可直接点选的回复选项。"""
+
+    model_config = ConfigDict(extra="ignore")
+
+    text: str = Field(min_length=1)
+    options: list[str] = Field(default_factory=list)
+
+
 class DiagnosisOutput(BaseModel):
     """诊断 Agent 的结构化输出。"""
 
@@ -20,6 +29,8 @@ class DiagnosisOutput(BaseModel):
     hypotheses: list[str] = Field(default_factory=list)
     need_more_info: bool = False
     question: str | None = None
+    # 多问题反问：question 保留兼容概述，questions 用于逐个问题 + 选项展示
+    questions: list[ClarifyQuestion] = Field(default_factory=list)
     diagnosis: str | None = None
     safety_level: SafetyLevel
 

@@ -50,6 +50,7 @@ export interface HistoryItem {
   detail: string
   date: string
   appliance_id?: number | null
+  citations?: Citation[]
 }
 
 export interface HistoryInput {
@@ -59,6 +60,7 @@ export interface HistoryInput {
   issue?: string
   detail?: string
   appliance_id?: number | null
+  citations?: Citation[]
 }
 
 export interface MemoryItem {
@@ -115,11 +117,17 @@ export interface DiagnoseRequest {
   debug?: boolean
 }
 
+export interface ClarifyQuestion {
+  text: string
+  options: string[]
+}
+
 export interface DiagnoseResponse {
   status: 'need_info' | 'done' | 'blocked' | string
   thread_id: string
   run_id?: string
   question?: string | null
+  questions?: ClarifyQuestion[] | null
   diagnosis?: string | null
   safety_level?: SafetyLevel | string | null
   safety_check?: string | null
