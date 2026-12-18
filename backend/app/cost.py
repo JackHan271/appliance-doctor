@@ -27,6 +27,7 @@ TASK_TIER: dict[str, str] = {
     "summarize": "light",
     "followup_judge": "light",
     "classify": "light",
+    "query_expand": "light",
     # 视觉任务
     "vision": "vision",
 }

@@ -29,10 +29,16 @@ export interface Appliance {
 export interface ApplianceInput {
   brand: string
   model: string
-  category: string
-  category_en: string
   date: string
   warranty: string
+  category?: string
+  category_en?: string
+}
+
+export interface ModelCatalog {
+  brand: string
+  models: string[]
+  prefixes?: string[]
 }
 
 export interface HistoryItem {

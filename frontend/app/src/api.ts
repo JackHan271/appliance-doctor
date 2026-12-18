@@ -19,6 +19,7 @@ import type {
   HistoryInput,
   HistoryItem,
   MemoryItem,
+  ModelCatalog,
   SseEvent,
   StreamErrorData,
 } from './types'
@@ -210,6 +211,8 @@ export async function diagnoseStream(
 }
 
 // 个人家电名单
+export const listModels = (brand: string): Promise<ModelCatalog> =>
+  request<ModelCatalog>('GET', `/api/models?brand=${encodeURIComponent(brand)}`)
 export const listAppliances = (): Promise<Appliance[]> => request<Appliance[]>('GET', '/api/appliances')
 export const createAppliance = (data: ApplianceInput): Promise<Appliance> =>
   request<Appliance>('POST', '/api/appliances', data)

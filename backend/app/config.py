@@ -89,6 +89,19 @@ class Settings:
     rerank_max_length: int = int(os.getenv("RERANK_MAX_LENGTH", "512"))
     # 送入重排的候选数上限（重排是 O(n) 次推理，要控住）
     rerank_candidates: int = int(os.getenv("RERANK_CANDIDATES", "20"))
+    # ---- 查询扩展 / Multi-Query RAG-Fusion ----
+    # 同义词/口语扩展：零 LLM 成本；命中口语组时追加规范检索词并 RRF 融合
+    rag_synonym_expansion_enabled: bool = os.getenv("RAG_SYNONYM_EXPANSION_ENABLED", "1") not in ("0", "false", "False")
+    rag_synonym_max_expansions: int = max(0, int(os.getenv("RAG_SYNONYM_MAX_EXPANSIONS", "2")))
+    # Multi-Query：仅当基础检索 top1 置信度低于阈值时触发（轻量模型生成 2–4 个变体）
+    rag_multi_query_enabled: bool = os.getenv("RAG_MULTI_QUERY_ENABLED", "1") not in ("0", "false", "False")
+    rag_multi_query_count: int = min(4, max(2, int(os.getenv("RAG_MULTI_QUERY_COUNT", "3"))))
+    rag_multi_query_confidence_threshold: float = float(os.getenv("RAG_MULTI_QUERY_CONFIDENCE_THRESHOLD", "0.35"))
+    # ---- 语义 chunk（ingest，手册/长知识文档）----
+    semantic_chunk_enabled: bool = os.getenv("SEMANTIC_CHUNK_ENABLED", "1") not in ("0", "false", "False")
+    semantic_chunk_threshold: float = float(os.getenv("SEMANTIC_CHUNK_THRESHOLD", "0.45"))
+    semantic_chunk_max_chars: int = max(80, int(os.getenv("SEMANTIC_CHUNK_MAX_CHARS", "500")))
+    semantic_chunk_min_chars: int = max(10, int(os.getenv("SEMANTIC_CHUNK_MIN_CHARS", "30")))
 
     # ---- 上下文工程 / 记忆 ----
     # 上下文总预算（估算 token）：超过则把早期历史折叠成摘要

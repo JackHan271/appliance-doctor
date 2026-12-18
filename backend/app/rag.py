@@ -40,12 +40,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import cache, index_ops
+from . import cache, index_ops, query_expansion
 from .bm25 import BM25, rrf, rrf_weighted
 from .citations import infer_source, make_hit, normalize_hit
 from .config import settings
 from .embedding import embed_texts
 from .observability import span
+from .query_expansion import (
+    dedupe_queries,
+    estimate_top1_confidence,
+    expand_synonym_queries,
+    generate_multi_query_variants,
+)
 from .rerank import rerank
 from .vectordb import all_texts, search
 
@@ -132,27 +138,113 @@ def _recall_one(query: str, source: str, vec, n: int) -> tuple[list[str], list[s
 
 
 def _retrieval_cache_key(query: str, top_k: int, snap: index_ops.IndexSnapshot) -> str:
-    """缓存键：旧集合/无 active 版本时保持 hits_v1 兼容；版本化索引带版本隔离。"""
+    """缓存键：包含索引快照与查询扩展/Multi-Query 配置，配置或索引切换后不复用旧结果。"""
+    feature_config = (
+        bool(settings.rag_synonym_expansion_enabled),
+        int(settings.rag_synonym_max_expansions),
+        bool(settings.rag_multi_query_enabled),
+        int(settings.rag_multi_query_count),
+        round(float(settings.rag_multi_query_confidence_threshold), 4),
+        query_expansion.QUERY_EXPANSION_PROMPT_VERSION,
+    )
+    base = (query, top_k, settings.rag_mode, SOURCES, *feature_config)
     if snap.version is None:
-        return cache.make_generic_key("rag", "hits_v1", query, top_k, settings.rag_mode, SOURCES)
+        return cache.make_generic_key("rag", "hits_v3", *base)
     return cache.make_generic_key(
         "rag",
-        "hits_v2",
-        query,
-        top_k,
-        settings.rag_mode,
-        SOURCES,
+        "hits_v3",
+        *base,
         snap.version,
         snap.collection_for("fault_code"),
         snap.collection_for("manual"),
     )
 
 
+def _collect_variant_candidates(
+    query: str, n: int
+) -> tuple[list[str], dict[str, dict[str, Any]], dict[str, Any]]:
+    """单条查询的候选召回（不重排）：双库稠密+BM25 → 库内 RRF → 配额+加权跨库 RRF。"""
+    try:
+        vec = embed_texts([query])[0]
+    except Exception:
+        vec = None  # 稠密路不可用，后面只用稀疏路
+
+    per_source: dict[str, list[str]] = {}
+    all_hits: dict[str, dict[str, Any]] = {}
+    detail: dict[str, Any] = {}
+    for source in SOURCES:
+        dense, sparse, source_hits = _recall_one_hits(query, source, vec, n)
+        detail[f"{source}_dense"] = len(dense)
+        detail[f"{source}_sparse"] = len(sparse)
+        for text, hit in source_hits.items():
+            _remember_hit(all_hits, text, hit)
+        rankings = [r for r in (dense, sparse) if r]
+        if len(rankings) > 1:
+            per_source[source] = rrf(rankings)
+        elif rankings:
+            per_source[source] = rankings[0]
+        else:
+            per_source[source] = []
+
+    quota = settings.rag_quota
+    weights = settings.rag_weights
+    merged: list[str] = []
+    for source in SOURCES:
+        cap = int(quota.get(source, 10))
+        merged.extend(per_source[source][:cap])
+
+    cross = rrf_weighted(
+        [(per_source[s], float(weights.get(s, 1.0))) for s in SOURCES if per_source[s]]
+    )
+    rank = {doc: i for i, doc in enumerate(cross)}
+    merged = sorted(dict.fromkeys(merged), key=lambda d: rank.get(d, 10 ** 9))
+    return merged, all_hits, detail
+
+
+def _fuse_rankings(rankings: list[list[str]]) -> list[str]:
+    """多查询/多路 RRF 融合（沿用现有 rrf_weighted；单路保持原序）。"""
+    non_empty = [ranking for ranking in rankings if ranking]
+    if not non_empty:
+        return []
+    if len(non_empty) == 1:
+        return list(non_empty[0])
+    return rrf_weighted([(ranking, 1.0) for ranking in non_empty])
+
+
+def _build_hits(
+    query: str,
+    ranked_candidates: list[str],
+    all_hits: dict[str, dict[str, Any]],
+    top_k: int,
+) -> tuple[list[dict[str, Any]], int, int]:
+    """候选截断 + Cross-Encoder 精排 + 生成结构化命中。"""
+    candidates = ranked_candidates[: settings.rerank_candidates]
+    out = rerank(query, candidates, top_k) if candidates else []
+    hits: list[dict[str, Any]] = []
+    for position, text in enumerate(out, start=1):
+        hit = dict(all_hits.get(text) or make_hit(infer_source(text), text))
+        hit["text"] = text
+        hit["rank"] = position
+        if not hit.get("score"):
+            hit["score"] = round(1.0 / position, 6)
+        hits.append(hit)
+    return hits, len(candidates), len(out)
+
+
+def _merge_counts(target: dict[str, Any], source: dict[str, Any]) -> None:
+    for key, value in source.items():
+        target[key] = target.get(key, 0) + int(value)
+
+
 def retrieve_hits(query: str, top_k: int = 3) -> list[dict[str, Any]]:
     """结构化检索入口：返回带 doc_id/source/title/page/score/snippet 的命中列表。
 
-    链路与 `retrieve` 完全一致（双库稠密+BM25 → 库内 RRF → 配额+加权跨库 RRF → 重排），
-    只是额外保留来源元数据；缓存键带索引版本/集合快照，切换版本不会复用旧结果。
+    基础链路：双库稠密+BM25 → 库内 RRF → 配额+加权跨库 RRF → Cross-Encoder 重排。
+    扩展链路：
+      - 同义词/口语扩展：命中原查询中的口语触发词时追加规范检索词，各变体分别召回后 RRF 融合；
+      - Multi-Query + RAG-Fusion：仅当基础 top1 置信度低于阈值时调用轻量 LLM 生成 2–4 个
+        查询变体，分别召回后再与原查询一起 RRF 融合，再由 Cross-Encoder 一次性精排。
+    缓存键带索引版本与扩展配置，切换版本/开关不会复用旧结果。
     """
     if not query:
         return []
@@ -165,8 +257,6 @@ def retrieve_hits(query: str, top_k: int = 3) -> list[dict[str, Any]]:
         return cached  # type: ignore[return-value]
 
     n = settings.rag_recall_n
-    weights = settings.rag_weights
-    quota = settings.rag_quota
     out_hits: list[dict[str, Any]] = []
 
     with index_ops.bind_snapshot(snap), span(
@@ -177,56 +267,58 @@ def retrieve_hits(query: str, top_k: int = 3) -> list[dict[str, Any]]:
         sources="+".join(SOURCES),
         index_version=snap.version or "legacy",
     ) as s:
-        try:
-            vec = embed_texts([query])[0]
-        except Exception:
-            vec = None  # 稠密路不可用，后面只用稀疏路
-
-        # 1) 每个知识库各自融合（库内：稠密 + 稀疏 → RRF）
-        per_source: dict[str, list[str]] = {}
-        all_hits: dict[str, dict[str, Any]] = {}
-        detail: dict = {}
-        for source in SOURCES:
-            dense, sparse, source_hits = _recall_one_hits(query, source, vec, n)
-            detail[f"{source}_dense"] = len(dense)
-            detail[f"{source}_sparse"] = len(sparse)
-            for text, hit in source_hits.items():
-                _remember_hit(all_hits, text, hit)
-            rankings = [r for r in (dense, sparse) if r]
-            if len(rankings) > 1:
-                per_source[source] = rrf(rankings)
-            elif rankings:
-                per_source[source] = rankings[0]
-            else:
-                per_source[source] = []
-
-        # 2) 每库按配额**保底**取候选 —— 保证两类知识都能进重排器
-        merged: list[str] = []
-        for source in SOURCES:
-            cap = int(quota.get(source, 10))
-            merged.extend(per_source[source][:cap])
-
-        # 3) 用加权 RRF 给合并候选定序（跨库）：
-        #    故障码权威度更高 → 同样进候选时排前面，截断时也优先保留
-        cross = rrf_weighted(
-            [(per_source[s], float(weights.get(s, 1.0))) for s in SOURCES if per_source[s]]
+        synonym_queries = (
+            expand_synonym_queries(query, max_expansions=settings.rag_synonym_max_expansions)
+            if settings.rag_synonym_expansion_enabled
+            else []
         )
-        rank = {doc: i for i, doc in enumerate(cross)}
-        merged = sorted(dict.fromkeys(merged), key=lambda d: rank.get(d, 10 ** 9))
+        queries = [query] + dedupe_queries(synonym_queries, existing=[query])
 
-        # 4) Cross-Encoder 精排 —— 最终由它按真实相关性裁决
-        candidates = merged[: settings.rerank_candidates]
-        out = rerank(query, candidates, top_k) if candidates else []
+        rankings: list[list[str]] = []
+        all_hits: dict[str, dict[str, Any]] = {}
+        detail: dict[str, Any] = {}
+        for variant in queries:
+            ranked, variant_hits, variant_detail = _collect_variant_candidates(variant, n)
+            rankings.append(ranked)
+            for text, hit in variant_hits.items():
+                _remember_hit(all_hits, text, hit)
+            _merge_counts(detail, variant_detail)
 
-        for position, text in enumerate(out, start=1):
-            hit = dict(all_hits.get(text) or make_hit(infer_source(text), text))
-            hit["text"] = text
-            hit["rank"] = position
-            if not hit.get("score"):
-                hit["score"] = round(1.0 / position, 6)
-            out_hits.append(hit)
+        fused = _fuse_rankings(rankings)
+        out_hits, candidate_count, _ = _build_hits(query, fused, all_hits, top_k)
 
-        detail.update(candidates=len(candidates), returned=len(out_hits))
+        top1_confidence: float | None = None
+        multi_query_used = False
+        multi_query_queries: list[str] = []
+        if settings.rag_multi_query_enabled and out_hits:
+            top1_confidence = estimate_top1_confidence(query, out_hits[0])
+            if top1_confidence < settings.rag_multi_query_confidence_threshold:
+                raw_variants = generate_multi_query_variants(
+                    query, count=settings.rag_multi_query_count
+                )
+                multi_query_queries = dedupe_queries(raw_variants, existing=queries)[
+                    : settings.rag_multi_query_count
+                ]
+                if multi_query_queries:
+                    multi_query_used = True
+                    for variant in multi_query_queries:
+                        ranked, variant_hits, variant_detail = _collect_variant_candidates(variant, n)
+                        rankings.append(ranked)
+                        for text, hit in variant_hits.items():
+                            _remember_hit(all_hits, text, hit)
+                        _merge_counts(detail, variant_detail)
+                    fused = _fuse_rankings(rankings)
+                    out_hits, candidate_count, _ = _build_hits(query, fused, all_hits, top_k)
+
+        detail.update(
+            candidates=candidate_count,
+            returned=len(out_hits),
+            queries_used=queries + multi_query_queries,
+            synonym_queries=synonym_queries,
+            multi_query_used=multi_query_used,
+            multi_query_queries=multi_query_queries,
+            top1_confidence=top1_confidence,
+        )
         s.meta.update(**detail)
 
     cache.set_json(ck, out_hits)

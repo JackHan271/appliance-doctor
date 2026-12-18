@@ -7,7 +7,8 @@
 ## 亮点
 
 - **三个 Agent 独立复核**：诊断、证据核验、安全审查各司其职；证据不足自动打回重诊，安全等级由独立 Agent 复核。
-- **分库混合检索**：故障码库与手册库分开召回，稠密向量 + 自实现 BM25 → RRF 融合 → Cross-Encoder 重排。
+- **分库混合检索与查询扩展**：故障码库与手册库分开召回，稠密向量 + 自实现 BM25 → RRF 融合 → Cross-Encoder 重排；新增口语/同义词查询扩展（不制冷/漏水/异响/不通电等）与条件触发 Multi-Query + RAG-Fusion（仅 top1 低置信时调用轻量模型），入库手册/长知识文档采用语义 chunk。
+- **型号目录与家电管理**：加入家电已移除品类选择（后端默认兼容冰箱/refrigerator）；选择品牌后可拉取 `data/models/seed_models.json` 中的可选型号，同时保留手动输入。
 - **引用可追溯**：诊断证据返回结构化来源（doc_id / 故障码库或维修手册 / 标题 / 页码 / 片段）与 `[1]` 编号；无证据时明确标注“资料不足、建议售后”，不编造引用。
 - **长期记忆可管理（P1-B05）**：跨会话记住偏好/事实/结论；按 `(user_id, key)` 覆盖更新、批内去重、含 PII 的抽取项整条拒收、TTL 过期过滤/清理、单用户上限淘汰；前端可查看、单条删除或清空自己的记忆。
 - **安全可量化**：184 例评估集（135 例基线 + 49 例新增安全/对抗，共 57 例安全集分 6 类）；基线关缓存实测 red 档 100/100、危险漏报 0、安全护栏 7/7，新增对抗集待有服务环境时 live 重跑。
@@ -25,7 +26,9 @@
 - `backend/app/graph` - LangGraph 多 Agent 诊断图：诊断 / 反问 / 证据核验 / 安全审查 / 长期记忆写入
 - `backend/app/tools` - 工具实现：查故障码 / 读铭牌 / 识别现象 / 查安全手册
 - `backend/app/mcp_server.py` - MCP Server，暴露 5 个 Tools（含 `rag_retrieve`）、3 个 Resources、2 个 Prompts
-- `backend/app/rag.py` - 分库混合检索：稠密向量 + BM25 关键词，RRF 融合后重排
+- `backend/app/rag.py` - 分库混合检索：稠密向量 + BM25 关键词 + 同义词/条件 Multi-Query RAG-Fusion，RRF 融合后重排
+- `backend/app/query_expansion.py` - 口语/同义词扩展、top1 置信度门控与轻量 LLM 查询变体解析
+- `backend/app/chunking.py` - 语义 chunk（句子/段落边界 + embedding 相似度合并，embedding 失败自动退化）
 - `backend/app/citations.py` - 结构化来源、旧集合 fallback、引用编号与无证据保守策略
 - `backend/app/memory.py` - 三层记忆的长期层，存跨会话的用户偏好与结论
 - `backend/app/context.py` - 上下文工程：token 预算与滚动摘要
@@ -35,7 +38,7 @@
 - `backend/app/cache.py` - 响应缓存，内存与 Redis 自动降级
 - `backend/app/runtime/` - Agent Harness 运行时：RunContext、LLM 韧性、幂等/限流、任务存储与 Worker
 - `backend/app/worker.py` - 独立异步诊断 Worker（`python -m app.worker`，Redis Streams 消费组）
-- `backend/ingest.py` - 统一语料入库：manifest、增量入库、蓝绿版本构建与评估门禁晋升
+- `backend/ingest.py` - 统一语料入库：语义 chunk、manifest、增量入库、蓝绿版本构建与评估门禁晋升
 - `backend/eval` - 评估集、检索 IR 金标集、LLM-as-Judge 与 harness（核心逻辑在 `evaluator.py` / `metrics.py` / `judge.py` / `retrieval.py`）
 - `backend/diagnose_rag.py` - RAG 链路逐段排查脚本
 - `backend/check_services.py` - 一键体检，检查向量库与后端端口

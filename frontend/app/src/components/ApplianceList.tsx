@@ -1,15 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { listModels } from '../api'
 import type { Appliance, ApplianceInput } from '../types'
 
 interface ApplianceForm {
   brand: string
   model: string
-  category: string
   date: string
 }
 
-const EMPTY_FORM: ApplianceForm = { brand: '海尔', model: '', category: '冰箱', date: '' }
-const CATEGORY_EN: Record<string, string> = { 冰箱: 'refrigerator', 空调: 'air_conditioner' }
+const EMPTY_FORM: ApplianceForm = { brand: '海尔', model: '', date: '' }
 
 interface ApplianceListProps {
   appliances: Appliance[]
@@ -23,18 +22,63 @@ export default function ApplianceList({ appliances, selectedId, onSelect, onAdd,
   const [showForm, setShowForm] = useState(false)
   const [openId, setOpenId] = useState<number | null>(null)
   const [form, setForm] = useState<ApplianceForm>(EMPTY_FORM)
+  const [modelOptions, setModelOptions] = useState<string[]>([])
+  const [modelsLoading, setModelsLoading] = useState(false)
+  const [modelsError, setModelsError] = useState('')
+
+  const fetchModels = async (brand: string) => {
+    setModelsLoading(true)
+    setModelsError('')
+    try {
+      const catalog = await listModels(brand)
+      setModelOptions(catalog.models || [])
+    } catch (e) {
+      setModelOptions([])
+      setModelsError(e instanceof Error && e.message ? e.message : '型号拉取失败')
+    } finally {
+      setModelsLoading(false)
+    }
+  }
+
+  // 打开表单或切换品牌后自动拉取该品牌的可选型号；型号仍允许自由手输。
+  useEffect(() => {
+    if (!showForm) return
+    let cancelled = false
+    setModelsLoading(true)
+    setModelsError('')
+    listModels(form.brand)
+      .then((catalog) => {
+        if (!cancelled) setModelOptions(catalog.models || [])
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) {
+          setModelOptions([])
+          setModelsError(e instanceof Error && e.message ? e.message : '型号拉取失败')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setModelsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [showForm, form.brand])
 
   const submit = () => {
     void onAdd({
       brand: form.brand,
       model: form.model.trim() || '未填型号',
-      category: form.category,
-      category_en: CATEGORY_EN[form.category] || 'refrigerator',
       date: form.date || '未填',
       warranty: form.date ? `保修至 ${form.date.slice(0, 4)}-待定` : '待定',
     })
     setShowForm(false)
     setForm(EMPTY_FORM)
+  }
+
+  const closeForm = () => {
+    setShowForm(false)
+    setForm(EMPTY_FORM)
+    setModelsError('')
   }
 
   const remove = (a: Appliance) => {
@@ -97,10 +141,6 @@ export default function ApplianceList({ appliances, selectedId, onSelect, onAdd,
               {openId === a.id && (
                 <div className="border-t border-dashed border-line px-3 py-2.5 text-xs text-ink-soft">
                   <div className="flex justify-between py-0.5">
-                    <b className="font-semibold text-ink">品类</b>
-                    <span>{a.category}</span>
-                  </div>
-                  <div className="flex justify-between py-0.5">
                     <b className="font-semibold text-ink">购买日期</b>
                     <span>{a.date}</span>
                   </div>
@@ -122,39 +162,71 @@ export default function ApplianceList({ appliances, selectedId, onSelect, onAdd,
             <label className="mt-2.5 block text-xs text-ink-soft">品牌</label>
             <select
               value={form.brand}
-              onChange={(e) => setForm({ ...form, brand: e.target.value })}
+              onChange={(e) => setForm((prev) => ({ ...prev, brand: e.target.value, model: '' }))}
               className="w-full rounded-lg border border-line px-3 py-2 text-sm"
             >
               <option>海尔</option>
               <option>美的</option>
               <option>西门子</option>
             </select>
-            <label className="mt-2.5 block text-xs text-ink-soft">型号</label>
+            <div className="mt-2.5 flex items-center justify-between">
+              <label className="block text-xs text-ink-soft" htmlFor="appliance-model">
+                型号
+              </label>
+              <button
+                type="button"
+                onClick={() => void fetchModels(form.brand)}
+                disabled={modelsLoading}
+                className="text-[11px] font-semibold text-brand-deep transition-colors hover:text-brand disabled:opacity-50"
+              >
+                {modelsLoading ? '拉取中…' : '拉取型号'}
+              </button>
+            </div>
             <input
+              id="appliance-model"
               value={form.model}
-              onChange={(e) => setForm({ ...form, model: e.target.value })}
-              placeholder="如 BCD-470WDPG"
+              onChange={(e) => setForm((prev) => ({ ...prev, model: e.target.value }))}
+              placeholder="选择下方型号，或直接手动输入"
               className="w-full rounded-lg border border-line px-3 py-2 text-sm outline-none focus:border-brand"
             />
-            <label className="mt-2.5 block text-xs text-ink-soft">品类</label>
-            <select
-              value={form.category}
-              onChange={(e) => setForm({ ...form, category: e.target.value })}
-              className="w-full rounded-lg border border-line px-3 py-2 text-sm"
-            >
-              <option>冰箱</option>
-              <option>空调</option>
-            </select>
+            {modelsLoading && <p className="mt-1.5 text-[11px] text-ink-soft">正在拉取「{form.brand}」型号…</p>}
+            {!modelsLoading && modelsError && (
+              <p className="mt-1.5 text-[11px] text-safe-red">
+                型号拉取失败：{modelsError}，可直接手动输入或点“拉取型号”重试。
+              </p>
+            )}
+            {!modelsLoading && !modelsError && modelOptions.length > 0 && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-ink-soft">可选型号：</span>
+                {modelOptions.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, model: m }))}
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] transition-colors ${
+                      form.model === m
+                        ? 'border-brand bg-brand text-white'
+                        : 'border-line bg-brand-soft text-brand-deep hover:border-brand'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!modelsLoading && !modelsError && modelOptions.length === 0 && (
+              <p className="mt-1.5 text-[11px] text-ink-soft">该品牌暂无预置型号，可直接手动输入。</p>
+            )}
             <label className="mt-2.5 block text-xs text-ink-soft">购买日期</label>
             <input
               type="date"
               value={form.date}
-              onChange={(e) => setForm({ ...form, date: e.target.value })}
+              onChange={(e) => setForm((prev) => ({ ...prev, date: e.target.value }))}
               className="w-full rounded-lg border border-line px-3 py-2 text-sm outline-none focus:border-brand"
             />
             <div className="mt-5 flex gap-2.5">
               <button
-                onClick={() => setShowForm(false)}
+                onClick={closeForm}
                 className="flex-1 rounded-[10px] border border-line bg-brand-soft py-2 text-sm font-semibold text-ink"
               >
                 取消

@@ -278,6 +278,25 @@ def _mock_safety_response(prompt: str) -> str:
 def mock_llm_text(*, prompt: str, system: str | None = None, task: str = "diagnose") -> str:
     """按 system/task 返回符合现有解析约定的确定性响应。"""
     sys = system or ""
+    if task == "query_expand" or "检索查询扩展" in sys:
+        original = ""
+        count = 3
+        for line in prompt.splitlines():
+            if line.startswith("【原始问题】"):
+                original = line[len("【原始问题】") :].strip()
+            elif line.startswith("【需要变体数】"):
+                try:
+                    count = int(line[len("【需要变体数】") :].strip())
+                except ValueError:
+                    count = 3
+        original = original or "冰箱故障"
+        candidates = [
+            f"{original} 可能原因",
+            f"{original} 排查方法",
+            f"{original} 解决步骤",
+            f"{original} 注意事项",
+        ]
+        return json.dumps({"queries": candidates[: max(1, min(4, count))]}, ensure_ascii=False)
     if "评估裁判" in sys or task == "judge":
         return json.dumps(
             {

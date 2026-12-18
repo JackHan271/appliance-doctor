@@ -184,7 +184,7 @@ def test_retrieve_hits_structured_and_retrieve_text_compat(monkeypatch: pytest.M
 def test_retrieve_hits_cache_key_does_not_reuse_legacy_list_cache(monkeypatch: pytest.MonkeyPatch) -> None:
     _fake_env(monkeypatch)
     old_key = cache.make_generic_key("rag", "冷藏室不制冷 E1", 2, settings.rag_mode, rag.SOURCES)
-    new_key = cache.make_generic_key("rag", "hits_v1", "冷藏室不制冷 E1", 2, settings.rag_mode, rag.SOURCES)
+    new_key = rag._retrieval_cache_key("冷藏室不制冷 E1", 2, rag.index_ops.active_snapshot())
     assert old_key != new_key
 
     monkeypatch.setattr(settings, "cache_enabled", True)

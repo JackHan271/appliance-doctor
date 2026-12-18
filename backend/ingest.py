@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from app import index_ops
+from app.chunking import semantic_chunk_with_offsets
 from app.config import settings
 from app.embedding import embed_texts
 from app.vectordb import delete_doc_ids as vectordb_delete_doc_ids
@@ -136,18 +137,32 @@ def build_knowledge_docs() -> list[dict]:
                 attribution_parts.append("链接：" + " ".join(urls))
             if source_license:
                 attribution_parts.append(f"来源许可：{source_license}")
-            body = f"{title}：{text}" if title else text
-            if attribution_parts:
-                body += "（" + "；".join(attribution_parts) + "）"
-            docs.append(
-                {
-                    "text": body,
-                    "doc_id": f"knowledge:{item_id}",
-                    "source": "manual",
-                    "title": f"[公开知识] {title}" if title else f"[公开知识] {item_id}",
-                    "page": None,
-                }
-            )
+            raw_body = f"{title}：{text}" if title else text
+            attribution = ("（" + "；".join(attribution_parts) + "）") if attribution_parts else ""
+            chunks: list[tuple[str, int]] = [(raw_body, 0)]
+            if settings.semantic_chunk_enabled and len(raw_body) > settings.semantic_chunk_max_chars:
+                chunks = semantic_chunk_with_offsets(
+                    raw_body,
+                    embed_fn=embed_texts,
+                    threshold=settings.semantic_chunk_threshold,
+                    max_chars=settings.semantic_chunk_max_chars,
+                    min_chars=settings.semantic_chunk_min_chars,
+                )
+            for chunk_no, (chunk_body, _offset) in enumerate(chunks, start=1):
+                doc_id = (
+                    f"knowledge:{item_id}"
+                    if len(chunks) == 1
+                    else f"knowledge:{item_id}:c{chunk_no}"
+                )
+                docs.append(
+                    {
+                        "text": chunk_body + attribution,
+                        "doc_id": doc_id,
+                        "source": "manual",
+                        "title": f"[公开知识] {title}" if title else f"[公开知识] {item_id}",
+                        "page": None,
+                    }
+                )
     return docs
 
 
@@ -183,7 +198,8 @@ def _page_at_offset(offset: int, offsets: list[tuple[int, int]]) -> int:
     return page_no
 
 
-def chunk_text_with_offsets(text: str) -> list[tuple[str, int]]:
+def _legacy_chunk_text_with_offsets(text: str) -> list[tuple[str, int]]:
+    """旧版固定窗口切分（仅当 SEMANTIC_CHUNK_ENABLED=0 时兼容使用）。"""
     out: list[tuple[str, int]] = []
     step = CHUNK_SIZE - OVERLAP
     for i in range(0, len(text), step):
@@ -193,8 +209,27 @@ def chunk_text_with_offsets(text: str) -> list[tuple[str, int]]:
     return out
 
 
+def chunk_text_with_offsets(
+    text: str, *, embed_fn: Callable[[list[str]], list[list[float]]] | None = None
+) -> list[tuple[str, int]]:
+    """手册切分入口：默认语义分块（按句子边界 + embedding 相似度合并），
+    关闭 SEMANTIC_CHUNK_ENABLED 时回退旧版固定窗口；embed_fn 不可用时自动退化。
+    """
+    if not text or not text.strip():
+        return []
+    if not settings.semantic_chunk_enabled:
+        return _legacy_chunk_text_with_offsets(text)
+    return semantic_chunk_with_offsets(
+        text,
+        embed_fn=embed_fn,
+        threshold=settings.semantic_chunk_threshold,
+        max_chars=settings.semantic_chunk_max_chars,
+        min_chars=settings.semantic_chunk_min_chars,
+    )
+
+
 def chunk_text(text: str) -> list[str]:
-    return [chunk for chunk, _ in chunk_text_with_offsets(text)]
+    return [chunk for chunk, _ in chunk_text_with_offsets(text, embed_fn=embed_texts)]
 
 
 def build_manual_docs() -> tuple[list[dict], dict]:
@@ -213,7 +248,9 @@ def build_manual_docs() -> tuple[list[dict], dict]:
             print(f"  跳过 {pdf.name}（解析失败：{exc}）")
             continue
 
-        chunks = chunk_text_with_offsets(text)
+        chunks = chunk_text_with_offsets(
+            text, embed_fn=embed_texts if settings.semantic_chunk_enabled else None
+        )
         cjk_chunks = [(c, off) for c, off in chunks if cjk_ratio(c) >= MIN_CJK_RATIO]
         dropped = len(chunks) - len(cjk_chunks)
         stats["skipped_non_cjk"] += dropped

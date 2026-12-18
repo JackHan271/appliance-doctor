@@ -397,6 +397,9 @@ LLM 的 Prompt 约束只是软约束；安全底线由确定性层兜底：
 | `RERANK_ENABLED` / `RERANK_MODEL` | `1` / `BAAI/bge-reranker-base` | 重排开关与模型 |
 | `RAG_QUOTA` | `{"fault_code":12,"manual":8}` | 各知识库保底进入重排的候选数 |
 | `RAG_WEIGHTS` | `{"fault_code":1.5,"manual":1.0}` | 加权 RRF 的各库权重 |
+| `RAG_SYNONYM_EXPANSION_ENABLED` / `RAG_SYNONYM_MAX_EXPANSIONS` | `1` / `2` | 口语/同义词扩展开关与最多追加查询数；命中“不制冷/积水/异响/不通电”等词组时追加规范词并 RRF 融合 |
+| `RAG_MULTI_QUERY_ENABLED` / `RAG_MULTI_QUERY_COUNT` / `RAG_MULTI_QUERY_CONFIDENCE_THRESHOLD` | `1` / `3` / `0.35` | Multi-Query + RAG-Fusion：仅当基础检索 top1 启发式词面覆盖置信度低于阈值时，用轻量模型生成 2–4 个变体并 RRF 融合（任务 `query_expand` 走 light 档） |
+| `SEMANTIC_CHUNK_ENABLED` / `SEMANTIC_CHUNK_THRESHOLD` / `SEMANTIC_CHUNK_MAX_CHARS` / `SEMANTIC_CHUNK_MIN_CHARS` | `1` / `0.45` / `500` / `30` | ingest 语义分块：句子/段落边界 + 相邻 embedding 相似度合并；embedding 不可用时自动退化；关闭则回退旧固定窗口 |
 | `CORPUS_MANIFEST_PATH` | `<DATA_DIR>/corpus_manifest.json` | 语料 manifest（P1-B10） |
 | `INDEX_STATE_PATH` | `<DATA_DIR>/index_state.json` | 索引 active/previous/versions 状态文件 |
 | `INDEX_MIN_RECALL_AT_3` | `0.5` | 检索 IR 晋升门禁最低 recall@3 |

@@ -33,3 +33,11 @@ class ApplianceOut(BaseModel):
     category_en: str
     date: str
     warranty: str
+
+
+class ModelCatalogOut(BaseModel):
+    """品牌可选型号目录（来自 data/models/seed_models.json，仅作选择提示）。"""
+
+    brand: str
+    models: list[str] = Field(default_factory=list)
+    prefixes: list[str] = Field(default_factory=list)

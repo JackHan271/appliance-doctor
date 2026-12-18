@@ -3,12 +3,18 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from ...core.security import CurrentUser, get_current_user
-from ...schemas.appliance import ApplianceCreate, ApplianceOut
+from ...schemas.appliance import ApplianceCreate, ApplianceOut, ModelCatalogOut
 from ...schemas.common import DeleteResponse
 from ...services import appliances as appliance_service
 from ..deps import get_db
 
 router = APIRouter(tags=["appliances"])
+
+
+@router.get("/api/models", response_model=ModelCatalogOut)
+def list_models(brand: str = Query(..., min_length=1, max_length=100)) -> dict:
+    """按品牌拉取可选型号（公开目录；前端选品牌后调用，仍支持手动输入）。"""
+    return appliance_service.list_models(brand)
 
 
 @router.get("/api/appliances", response_model=list[ApplianceOut])
